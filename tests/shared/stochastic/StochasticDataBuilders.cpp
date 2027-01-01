@@ -250,35 +250,4 @@ DataTypeVariant buildFuzzContainer(FuzzContainerSpec const & spec) {
     }
 }
 
-FuzzContainerSpec makeRandomContainerSpec(
-        DM_DataType const data_type,
-        std::mt19937_64 & rng,
-        std::size_t const max_samples) {
-    std::size_t const cap = std::min<std::size_t>(max_samples, 32U);
-    std::size_t const count = randomIndex(rng, cap + 1U);
-    std::uniform_real_distribution<float> val_dist(-25.0f, 25.0f);
-
-    FuzzContainerSpec spec;
-    spec.data_type = data_type;
-    spec.clock_mode = static_cast<std::uint8_t>(randomIndex(rng, 15U));
-    spec.tensor_cols = static_cast<std::uint8_t>(1U + randomIndex(rng, 6U));
-    spec.samples.reserve(count);
-
-    for (std::size_t i = 0U; i < count; ++i) {
-        spec.samples.push_back(FuzzSamplePayload{
-                .time_offset = randomInt64(rng, 0, kDefaultMaxFrameIndex),
-                .primary = val_dist(rng),
-                .secondary = val_dist(rng),
-                .sub_count = static_cast<std::uint8_t>(1U + randomIndex(rng, 8U))});
-    }
-    return spec;
-}
-
-DataTypeVariant makeRandomContainerVariant(
-        DM_DataType const data_type,
-        std::mt19937_64 & rng,
-        std::size_t const max_samples) {
-    return buildFuzzContainer(makeRandomContainerSpec(data_type, rng, max_samples));
-}
-
 }// namespace Neuralyzer::TestStochastic

@@ -492,12 +492,9 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                 return false;
             }
             auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-            auto const to_ticks = [&src](TimeFrameIndex t) -> ClockTicks {
-                auto const tf = src->getTimeFrame();
-                return (tf && tf->getTotalFrameCount() > 0) ? tf->getTimeAtIndex(t) : ClockTicks{t.getValue()};
-            };
-            ClockTicks const c0 = to_ticks(t0);
-            ClockTicks const c1 = to_ticks(t1);
+            TimeFrame const * const tf = src->getTimeFrame().get();
+            ClockTicks const c0 = frameIndexToClockTicks(t0, tf);
+            ClockTicks const c1 = frameIndexToClockTicks(t1, tf);
             switch (rng() & 3ULL) {
                 case 0ULL:
                     pinEventView(
@@ -534,7 +531,10 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                     std::shared_ptr<DigitalEventSeries> nested;
                     {
                         auto view1 = DigitalEventSeries::createView(src, c0, c1);
-                        nested = DigitalEventSeries::createView(view1, to_ticks(sub_t0), to_ticks(sub_t1));
+                        nested = DigitalEventSeries::createView(
+                                view1,
+                                frameIndexToClockTicks(sub_t0, tf),
+                                frameIndexToClockTicks(sub_t1, tf));
                     }
                     pinEventView(
                             std::move(nested),
@@ -550,7 +550,7 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                 auto guard_view = DigitalEventSeries::createView(src, c0, c1);
                 bool threw = false;
                 try {
-                    guard_view->addEvent(to_ticks(TimeFrameIndex{5}));
+                    guard_view->addEvent(frameIndexToClockTicks(TimeFrameIndex{5}, tf));
                 } catch (std::runtime_error const &) {
                     threw = true;
                 }
@@ -568,12 +568,9 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                 return false;
             }
             auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-            auto const to_ticks = [&src](TimeFrameIndex t) -> ClockTicks {
-                auto const tf = src->getTimeFrame();
-                return (tf && tf->getTotalFrameCount() > 0) ? tf->getTimeAtIndex(t) : ClockTicks{t.getValue()};
-            };
-            ClockTicks const c0 = to_ticks(t0);
-            ClockTicks const c1 = to_ticks(t1);
+            TimeFrame const * const tf = src->getTimeFrame().get();
+            ClockTicks const c0 = frameIndexToClockTicks(t0, tf);
+            ClockTicks const c1 = frameIndexToClockTicks(t1, tf);
             switch (rng() & 3ULL) {
                 case 0ULL:
                     pinIntervalView(
@@ -609,7 +606,10 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                     std::shared_ptr<DigitalIntervalSeries> nested;
                     {
                         auto view1 = DigitalIntervalSeries::createView(src, c0, c1);
-                        nested = DigitalIntervalSeries::createView(view1, to_ticks(sub_t0), to_ticks(sub_t1));
+                        nested = DigitalIntervalSeries::createView(
+                                view1,
+                                frameIndexToClockTicks(sub_t0, tf),
+                                frameIndexToClockTicks(sub_t1, tf));
                     }
                     pinIntervalView(
                             std::move(nested),
@@ -626,8 +626,10 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                 std::size_t const src_size_before = src->size();
                 auto detachable_view = DigitalIntervalSeries::createView(src, c0, c1);
                 detachable_view->addEvent(ClockTicksInterval{
-                        to_ticks(TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex - 2}),
-                        to_ticks(TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex})});
+                        frameIndexToClockTicks(
+                                TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex - 2}, tf),
+                        frameIndexToClockTicks(
+                                TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex}, tf)});
                 if (src->version() != src_ver_before || src->size() != src_size_before) {
                     throw std::logic_error(
                             "Law A3 violation: mutating DigitalIntervalSeries view altered parent container");
@@ -642,12 +644,9 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                 return false;
             }
             auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-            auto const to_ticks = [&src](TimeFrameIndex t) -> ClockTicks {
-                auto const tf = src->getTimeFrame();
-                return (tf && tf->getTotalFrameCount() > 0) ? tf->getTimeAtIndex(t) : ClockTicks{t.getValue()};
-            };
-            ClockTicks const c0 = to_ticks(t0);
-            ClockTicks const c1 = to_ticks(t1);
+            TimeFrame const * const tf = src->getTimeFrame().get();
+            ClockTicks const c0 = frameIndexToClockTicks(t0, tf);
+            ClockTicks const c1 = frameIndexToClockTicks(t1, tf);
             if ((rng() & 1ULL) == 0ULL) {
                 pinAnalogView(
                         AnalogTimeSeries::createView(src, c0, c1),
@@ -659,7 +658,10 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                 std::shared_ptr<AnalogTimeSeries> nested;
                 {
                     auto view1 = AnalogTimeSeries::createView(src, c0, c1);
-                    nested = AnalogTimeSeries::createView(view1, to_ticks(sub_t0), to_ticks(sub_t1));
+                    nested = AnalogTimeSeries::createView(
+                            view1,
+                            frameIndexToClockTicks(sub_t0, tf),
+                            frameIndexToClockTicks(sub_t1, tf));
                 }
                 pinAnalogView(
                         std::move(nested),
@@ -728,13 +730,11 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                                 AnalogDataStorageWrapper(TensorColumnAnalogStorage(src, col)),
                                 std::move(time_storage));
                         col_series->setTimeFrame(session.primary_clock);
-                        auto const to_ticks = [&col_series](TimeFrameIndex t) -> ClockTicks {
-                            auto const tf = col_series->getTimeFrame();
-                            return (tf && tf->getTotalFrameCount() > 0) ? tf->getTimeAtIndex(t)
-                                                                        : ClockTicks{t.getValue()};
-                        };
+                        TimeFrame const * const tf = col_series->getTimeFrame().get();
                         sliced_col = AnalogTimeSeries::createView(
-                                col_series, to_ticks(r0), to_ticks(r1));
+                                col_series,
+                                frameIndexToClockTicks(r0, tf),
+                                frameIndexToClockTicks(r1, tf));
                     }
                     pinAnalogView(
                             std::move(sliced_col),

@@ -142,9 +142,8 @@ TEMPLATE_TEST_CASE("KnownBug [Bug B1] - RaggedTimeSeries moveByEntityIdsWithRece
     REQUIRE(src->moveByEntityIdsWithReceipt(*dst, {id_src}, NotifyObservers::No).moved_count == 1);
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
-    ContractTargetScope scope =
+    ContractTargetScope const scope =
             ContractTargetScope::forTransfer("src", "dst", "RaggedTimeSeries::moveByEntityIdsWithReceipt");
-    scope.check_registry_local_index = true;
     auto const report = verifyContractTransition(
             IdentityContract::PartitionTransfer, scope, before, after, ledger);
     INFO(report.formatReport());
@@ -430,9 +429,8 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         REQUIRE(pts_a->moveByEntityIdsWithReceipt(*pts_b, {pa1}, NotifyObservers::No).moved_count == 1);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
-        ContractTargetScope scope =
+        ContractTargetScope const scope =
                 ContractTargetScope::forTransfer("pts_a", "pts_b", "PointData::moveByEntityIdsWithReceipt");
-        scope.check_registry_local_index = true;
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PartitionTransfer, scope, s0, s1, ledger);
         INFO(rep.formatReport());
@@ -442,8 +440,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         (void) appendSample(*pts_a, ClockTicks{40}, 4);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
-        ContractTargetScope scope = ContractTargetScope::forTarget("pts_a", "PointData::addAtTime");
-        scope.check_registry_local_index = true;
+        ContractTargetScope const scope = ContractTargetScope::forTarget("pts_a", "PointData::addAtTime");
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PureMint, scope, s0, s1, ledger);
         INFO(rep.formatReport());
@@ -474,8 +471,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         (void) appendSample(*lines, ClockTicks{75}, 9);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
-        ContractTargetScope scope = ContractTargetScope::forTarget("lines", "LineData::addAtTime");
-        scope.check_registry_local_index = true;
+        ContractTargetScope const scope = ContractTargetScope::forTarget("lines", "LineData::addAtTime");
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PureMint, scope, s0, s1, ledger);
         INFO(rep.formatReport());
@@ -492,9 +488,8 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         REQUIRE(ev_a->moveByEntityIdsWithReceipt(*ev_b, {ea10, ea20}, NotifyObservers::No).moved_count == 1);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
-        ContractTargetScope scope = ContractTargetScope::forTransfer(
+        ContractTargetScope const scope = ContractTargetScope::forTransfer(
                 "ev_a", "ev_b", "DigitalEventSeries::moveByEntityIdsWithReceipt(partial)");
-        scope.check_registry_local_index = true;
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PartitionTransfer, scope, s0, s1, ledger);
         INFO(rep.formatReport());
@@ -509,9 +504,8 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         iv_disjoint->setEventAtTime(ClockTicks{100}, true);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
-        ContractTargetScope scope =
+        ContractTargetScope const scope =
                 ContractTargetScope::forTarget("iv_disjoint", "setEventAtTime(100, true)");
-        scope.check_registry_local_index = true;
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PureMint, scope, s0, s1, ledger);
         INFO(rep.formatReport());
@@ -539,9 +533,8 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         REQUIRE(iv_overlap->removeInterval(
                 ClockTicksInterval{ClockTicks{60}, ClockTicks{80}}));
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
-        ContractTargetScope scope =
+        ContractTargetScope const scope =
                 ContractTargetScope::forTarget("iv_overlap", "Overlapping::removeInterval");
-        scope.check_registry_local_index = true;
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::MonotonicTombstone, scope, s0, s1, ledger);
         INFO(rep.formatReport());
@@ -551,9 +544,8 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         iv_overlap->addEvent(ClockTicksInterval{ClockTicks{60}, ClockTicks{110}});
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
-        ContractTargetScope scope =
+        ContractTargetScope const scope =
                 ContractTargetScope::forTarget("iv_overlap", "Overlapping::addEvent");
-        scope.check_registry_local_index = true;
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PureMint, scope, s0, s1, ledger);
         INFO(rep.formatReport());

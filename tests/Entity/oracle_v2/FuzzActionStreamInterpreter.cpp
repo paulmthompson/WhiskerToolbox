@@ -13,18 +13,13 @@
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/MutationGuard.hpp"
 #include "DataManager.hpp"
-#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
-#include "DataSynthesizer/GeneratorRegistry.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityInvariantChecker.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
-#include "TensorDesign/TensorDesignBuilder.hpp"
-#include "TensorDesign/TensorDesignSpec.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/TensorStorageWrapper.hpp"
@@ -33,7 +28,6 @@
 #include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
 #include "oracle_v2/CommandContractGuard.hpp"
 #include "oracle_v2/CommandFuzzCatalog.hpp"
-#include "oracle_v2/ContainerDigest.hpp"
 #include "oracle_v2/CowViewIsolationVerifier.hpp"
 #include "oracle_v2/DataObjectMethodTable.hpp"
 #include "oracle_v2/MetamorphicLineageVerifier.hpp"
@@ -59,26 +53,6 @@
 namespace Neuralyzer::Entity::OracleV2 {
 
 namespace {
-
-[[nodiscard]] std::vector<TestStochastic::DynamicGeneratorSpec> buildCachedGeneratorCatalog(
-        CommandFuzzCatalog const & catalog) {
-    std::vector<TestStochastic::DynamicGeneratorSpec> out;
-    auto const & gen_reg = DataSynthesizer::GeneratorRegistry::instance();
-    for (std::string const & gen_name: gen_reg.listAllGenerators()) {
-        if (auto meta = gen_reg.getMetadata(gen_name)) {
-            TestStochastic::FuzzFieldBindingMap bindings;
-            if (auto const * found = catalog.findGeneratorBindings(gen_name)) {
-                bindings = *found;
-            }
-            out.push_back(TestStochastic::DynamicGeneratorSpec{
-                    .generator_name = gen_name,
-                    .output_type = std::move(meta->output_type),
-                    .parameter_schema = std::move(meta->parameter_schema),
-                    .field_bindings = std::move(bindings)});
-        }
-    }
-    return out;
-}
 
 [[nodiscard]] bool isSeededFamilyIntact(DataManager & dm, DM_DataType const family) {
     auto has_non_empty_clock = [](auto const & ptr) -> bool {
@@ -162,52 +136,6 @@ namespace {
     }
 }
 
-void recordSavedScratchArtifactIfApplicable(
-        commands::CommandInfo const & info,
-        CommandFuzzSpec const & fuzz_spec,
-        commands::ICommand const & executed_cmd,
-        DataManager const & dm,
-        TestStochastic::ScratchArtifactPool & scratch_pool) {
-    for (ParameterFieldDescriptor const & f: info.parameter_schema.fields) {
-        auto const it_b = fuzz_spec.field_bindings.find(f.name);
-        if (it_b == fuzz_spec.field_bindings.end() ||
-            it_b->second.role != TestStochastic::FuzzFieldRole::ScratchFilePath ||
-            f.path_field_kind != PathFieldKind::SaveFilePath ||
-            it_b->second.related_field.empty()) {
-            continue;
-        }
-        std::string const effective_json = executed_cmd.toJson();
-        auto const parsed_exec = rfl::json::read<rfl::Generic>(effective_json);
-        auto const * exec_obj =
-                parsed_exec ? std::get_if<rfl::Generic::Object>(&parsed_exec->get()) : nullptr;
-        if (exec_obj == nullptr) {
-            break;
-        }
-        auto extract_str = [exec_obj](std::string const & field_name) -> std::string {
-            if (auto const res = exec_obj->get(field_name)) {
-                if (auto const * s = std::get_if<std::string>(&res.value().get())) {
-                    return *s;
-                }
-            }
-            return {};
-        };
-        std::string const saved_path = extract_str(f.name);
-        std::string const saved_key = extract_str(it_b->second.related_field);
-        std::string const saved_fmt = extract_str("format");
-        EntityId const saved_cid = dm.resolveDataKey(saved_key);
-        if (!saved_path.empty() && saved_cid.isValid()) {
-            auto const var = dm.getLatestPayload(saved_cid);
-            bool const has_rows = var.has_value() && containerElementCount(*var) > 0U;
-            scratch_pool.recordSavedArtifact(
-                    saved_path,
-                    saved_fmt.empty() ? "csv" : saved_fmt,
-                    dm.getType(saved_cid),
-                    has_rows);
-        }
-        break;
-    }
-}
-
 template<typename ContainerT>
 [[nodiscard]] MethodInvocationOutcome invokeMethodTableAt(
         MethodFuzzSession & session,
@@ -282,7 +210,7 @@ ContractVerificationReport executeFuzzActionStream(
     auto const & cmd_reg = commands::CommandRegistry::instance();
     auto const & catalog = defaultCommandFuzzCatalog();
     static std::vector<TestStochastic::DynamicGeneratorSpec> const kGenerators =
-            buildCachedGeneratorCatalog(catalog);
+            buildCommandFuzzGeneratorCatalog(catalog);
     static std::vector<commands::CommandInfo> const kEnrolled =
             discoverEnrolledCommands(cmd_reg, catalog);
     static std::vector<CommandFuzzSpec const *> const kEnrolledSpecs = [&]() {
@@ -296,67 +224,27 @@ ContractVerificationReport executeFuzzActionStream(
     static std::vector<std::uint8_t> const kHasSaveFile = [&]() {
         std::vector<std::uint8_t> flags(kEnrolled.size(), 0U);
         for (std::size_t i = 0U; i < kEnrolled.size(); ++i) {
-            CommandFuzzSpec const * spec = kEnrolledSpecs[i];
-            if (spec == nullptr) {
-                continue;
-            }
-            for (ParameterFieldDescriptor const & f: kEnrolled[i].parameter_schema.fields) {
-                auto const it_b = spec->field_bindings.find(f.name);
-                if (it_b != spec->field_bindings.end() &&
-                    it_b->second.role == TestStochastic::FuzzFieldRole::ScratchFilePath &&
-                    f.path_field_kind == PathFieldKind::SaveFilePath &&
-                    !it_b->second.related_field.empty()) {
-                    flags[i] = 1U;
-                    break;
-                }
-            }
+            flags[i] = commandHasSaveFilePathBinding(kEnrolled[i], kEnrolledSpecs[i]) ? 1U : 0U;
         }
         return flags;
     }();
 
     MethodFuzzSession session;
     std::mt19937_64 ws_rng(workspace_seed);
-    std::vector<TestStochastic::HostedDataSlot> initial_slots;
     {
         commands::CommandGuard const seed_guard;
-        auto clocks = TestStochastic::seedAllWorkspaceFamilies(
-                *session.dm, ws_rng, session.next_payload_serial, initial_slots);
-        session.primary_clock = std::move(clocks.primary_clock);
-        session.secondary_clock = std::move(clocks.secondary_clock);
-
-        (void) Entity::ensureTimeEntityIds(
-                *session.dm, TimeKey("time"), TimeFrameIndex{0}, TimeFrameIndex{2});
-        (void) Entity::ensureTimeEntityIds(
-                *session.dm, TimeKey("fast_clk"), TimeFrameIndex{0}, TimeFrameIndex{3});
-
-        if (auto const ana_keys = session.dm->getKeys<AnalogTimeSeries>(); !ana_keys.empty()) {
-            TensorDesign::DesignSpec seed_spec;
-            seed_spec.tensor_key = "seed_derived_td";
-            seed_spec.output_time_key = "time";
-            seed_spec.row_source = {
-                    .kind = TensorDesign::RowSourceKind::TimeFrame,
-                    .time_key = "time"};
-            seed_spec.columns.push_back(TensorDesign::ColumnSpec{
-                    .name = "ana_col",
-                    .source_key = ana_keys.front()});
-            (void) TensorDesign::populateDataManager(*session.dm, seed_spec);
-        }
-
-        if (EntityGroupManager * gm = session.dm->getEntityGroupManager()) {
-            session.group_alpha = gm->createGroup("stream_alpha", "Alpha");
-            session.group_beta = gm->createGroup("stream_beta", "Beta");
-            for (EntityId const cid: session.dm->getAllContainerIds()) {
-                for (EntityId const eid:
-                     TestStochastic::collectOwnedDiscreteElements(*session.dm, cid)) {
-                    if ((ws_rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(
-                                ((ws_rng() & 1ULL) != 0ULL) ? session.group_alpha
-                                                            : session.group_beta,
-                                eid);
-                    }
-                }
-            }
-        }
+        auto seeded = seedCommandFuzzWorkspace(
+                *session.dm,
+                ws_rng,
+                session.next_payload_serial,
+                SeedCommandWorkspaceOptions{
+                        .rebind_secondary_containers_to_fast_clock = false,
+                        .group_alpha_name = "stream_alpha",
+                        .group_beta_name = "stream_beta"});
+        session.primary_clock = std::move(seeded.primary_clock);
+        session.secondary_clock = std::move(seeded.secondary_clock);
+        session.group_alpha = seeded.group_alpha;
+        session.group_beta = seeded.group_beta;
     }
 
     captureIdentitySnapshotInto(*session.dm, session.current_snapshot);
@@ -456,32 +344,16 @@ ContractVerificationReport executeFuzzActionStream(
                                           step_rng() % static_cast<std::uint64_t>(cur_f + 1))
                                 : 0);
 
-                std::string raw_json;
-                if (info.name == "RunTransformsV2Pipeline") {
-                    raw_json = synthesizeRunTransformsPipelineCommandJson(
-                            false, *session.dm, scratch_pool, step_rng, symbol_serial, 0.15);
-                } else if (info.name == "RunTransformsV2PipelineAtTime") {
-                    raw_json = synthesizeRunTransformsPipelineCommandJson(
-                            true, *session.dm, scratch_pool, step_rng, symbol_serial, 0.15);
-                } else if (info.name == "BuildTensorDesign") {
-                    raw_json = synthesizeBuildTensorDesignCommandJson(
-                            *session.dm, scratch_pool, step_rng, symbol_serial, 0.15);
-                } else if (info.name == "PropagateUncertainty") {
-                    raw_json = synthesizePropagateUncertaintyCommandJson(
-                            *session.dm, step_rng, symbol_serial, 0.15);
-                } else if (info.name == "ForEachKey") {
-                    raw_json = synthesizeForEachKeyCommandJson(
-                            *session.dm, scratch_pool, step_rng, symbol_serial, 0.15);
-                } else {
-                    synth_opts.field_bindings = &fuzz_spec->field_bindings;
-                    raw_json = TestStochastic::SchemaParamSynthesizer::synthesizeContractFuzz(
-                                       info.parameter_schema,
-                                       *session.dm,
-                                       step_rng,
-                                       symbol_serial,
-                                       synth_opts)
-                                       .params_json;
-                }
+                std::string const raw_json =
+                        synthesizeEnrolledCommandParams(
+                                info,
+                                *fuzz_spec,
+                                *session.dm,
+                                scratch_pool,
+                                step_rng,
+                                symbol_serial,
+                                synth_opts)
+                                .params_json;
 
                 auto parsed = rfl::json::read<rfl::Generic>(raw_json);
                 if (!parsed) {
@@ -518,7 +390,7 @@ ContractVerificationReport executeFuzzActionStream(
 
                 if (kHasSaveFile[cmd_idx] != 0U && seq_res.result.success &&
                     !seq_res.executed_commands.empty()) {
-                    recordSavedScratchArtifactIfApplicable(
+                    recordSavedCommandScratchArtifact(
                             info, *fuzz_spec, *seq_res.executed_commands.front(), *session.dm, scratch_pool);
                 }
 

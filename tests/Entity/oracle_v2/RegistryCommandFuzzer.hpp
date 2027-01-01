@@ -18,21 +18,35 @@
 
 #include "Commands/Core/CommandInfo.hpp"
 #include "Commands/Core/CommandRegistry.hpp"
+#include "Entity/EntityTypes.hpp"
 #include "oracle_v2/CommandFuzzCatalog.hpp"
 #include "oracle_v2/IdentityContractVerifier.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
 #include "stochastic/FuzzCampaignEnv.hpp"
+#include "stochastic/SchemaParamSynthesizer.hpp"
+#include "stochastic/StochasticWorkspaceSeeder.hpp"
 #include "stochastic/SwarmSubsetSampler.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 class DataManager;
+class TimeFrame;
+
+namespace commands {
+class ICommand;
+}
+
+namespace Neuralyzer::TestStochastic {
+class ScratchArtifactPool;
+}
 
 namespace Neuralyzer::Entity::OracleV2 {
 
@@ -140,6 +154,86 @@ struct CommandFuzzReport {
         std::string const & params_json,
         IdentitySnapshot const & before,
         CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
+
+/**
+ * @brief Options controlling `seedCommandFuzzWorkspace()`.
+ */
+struct SeedCommandWorkspaceOptions {
+    /// Rebind secondary containers (`pts_b`, `line_b`, `ev_b`, `ana_sparse`) onto `fast_clk`.
+    bool rebind_secondary_containers_to_fast_clock = true;
+    std::string_view group_alpha_name = "s3_group_a";
+    std::string_view group_beta_name = "s3_group_b";
+};
+
+/**
+ * @brief Clocks, groups, and seeded container descriptors created by `seedCommandFuzzWorkspace()`.
+ */
+struct SeededCommandWorkspace {
+    std::shared_ptr<TimeFrame> primary_clock;
+    std::shared_ptr<TimeFrame> secondary_clock;
+    GroupId group_alpha{0};
+    GroupId group_beta{0};
+    std::vector<TestStochastic::HostedDataSlot> slots;
+};
+
+/**
+ * @brief Result of synthesizing JSON parameters for one enrolled `ICommand`.
+ */
+struct SynthesizedCommandParams {
+    std::string params_json{};
+    bool injected_negative_fault = false;
+};
+
+/**
+ * @brief Populate @p dm with the canonical multi-clock, 7-family, derived-tensor, and
+ *        2-group stochastic command-fuzzing workspace.
+ */
+[[nodiscard]] SeededCommandWorkspace seedCommandFuzzWorkspace(
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_payload_serial,
+        SeedCommandWorkspaceOptions const & options = {});
+
+/**
+ * @brief Build the `DataSynthesizer` generator metadata + sidecar binding catalog consumed by
+ *        `SchemaParamSynthesizer` when synthesizing `SynthesizeData` payloads.
+ */
+[[nodiscard]] std::vector<TestStochastic::DynamicGeneratorSpec> buildCommandFuzzGeneratorCatalog(
+        CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
+
+/**
+ * @brief Return `true` when @p info + @p fuzz_spec bind a `SaveFilePath` scratch artifact field.
+ */
+[[nodiscard]] bool commandHasSaveFilePathBinding(
+        commands::CommandInfo const & info,
+        CommandFuzzSpec const * fuzz_spec);
+
+/**
+ * @brief Inspect an executed save command and register any written scratch artifact in @p scratch_pool.
+ */
+void recordSavedCommandScratchArtifact(
+        commands::CommandInfo const & info,
+        CommandFuzzSpec const & fuzz_spec,
+        commands::ICommand const & executed_cmd,
+        DataManager const & dm,
+        TestStochastic::ScratchArtifactPool & scratch_pool);
+
+/**
+ * @brief Synthesize JSON parameters for any enrolled command, dispatching specialized composite,
+ *        pipeline, tensor-design, and uncertainty commands and falling back to
+ *        `SchemaParamSynthesizer::synthesizeContractFuzz()`.
+ *
+ * Updates `synth_opts.field_bindings` to `&fuzz_spec.field_bindings` when delegating to
+ * `SchemaParamSynthesizer`.
+ */
+[[nodiscard]] SynthesizedCommandParams synthesizeEnrolledCommandParams(
+        commands::CommandInfo const & info,
+        CommandFuzzSpec const & fuzz_spec,
+        DataManager & dm,
+        TestStochastic::ScratchArtifactPool & scratch_pool,
+        std::mt19937_64 & rng,
+        std::uint64_t & symbol_serial,
+        TestStochastic::ContractFuzzSynthesisOptions & synth_opts);
 
 /**
  * @brief Run the multi-seed `CommandRegistry`-driven state-machine, failure-atomicity, and LIFO `undo()` fuzzer.

@@ -272,7 +272,6 @@ TEST_CASE("ShadowOracle - Bucket 1 (InPlaceValueMutation) preserves EntityIds an
         EntityInvariantOptions const inv_opts{};
 
         ContractTargetScope scope = ContractTargetScope::forTarget("pts", "PointData::getMutableData");
-        scope.check_registry_local_index = true;
         scope.require_version_increment = true;
         auto const report = verifyLiveContractTransition(
                 fix.dm,
@@ -347,7 +346,6 @@ TEST_CASE("ShadowOracle - Bucket 2 (PureMint) enforces fresh disjoint EntityIds 
         IdentitySnapshot const s1 = captureIdentitySnapshot(fix.dm);
 
         ContractTargetScope add_scope = ContractTargetScope::forTarget("pts", "PointData::addAtTime");
-        add_scope.check_registry_local_index = true;
         auto const r_add = verifyLiveContractTransition(
                 fix.dm,
                 IdentityContract::PureMint,

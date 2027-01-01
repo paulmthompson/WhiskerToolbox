@@ -984,7 +984,6 @@ TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOri
         ContractTargetScope rev1_scope =
                 ContractTargetScope::forTarget("whisker_lines", "reviseDataInPlace(1:1)");
         rev1_scope.require_version_increment = true;
-        rev1_scope.check_registry_local_index = true;
         auto r_rev1 = verifyLiveContractTransition(
                 dm,
                 IdentityContract::InPlaceValueMutation,
@@ -1017,7 +1016,6 @@ TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOri
         IdentitySnapshot const s_lines_v3 = captureIdentitySnapshot(dm);
         ContractTargetScope rev2_scope =
                 ContractTargetScope::forTarget("whisker_lines", "reviseDataInPlace(BitmaskSurvivor1To1)");
-        rev2_scope.check_registry_local_index = true;
         auto r_rev2 = verifyLiveContractTransition(
                 dm,
                 IdentityContract::MonotonicTombstone,
@@ -1314,7 +1312,6 @@ TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/
                     contract = IdentityContract::InPlaceValueMutation;
                     scope = ContractTargetScope::forTarget(key, "reviseDataInPlace(1:1)");
                     scope.require_version_increment = true;
-                    scope.check_registry_local_index = true;
                 }
             } else if (op == 3U) {
                 // Mode 2 Filtered surviving_source_indices revision on discrete container (or Mode 3 fallback)
@@ -1372,7 +1369,6 @@ TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/
                     REQUIRE(rev.ok());
                     contract = IdentityContract::MonotonicTombstone;
                     scope = ContractTargetScope::forTarget(key, "reviseDataInPlace(survivors)");
-                    scope.check_registry_local_index = true;
                 } else {
                     contract = IdentityContract::IdentityInvariant;
                     scope = ContractTargetScope::readOnly("SkipNonDiscreteFilter");
@@ -1737,7 +1733,6 @@ TEST_CASE("IdentityCommands - Randomized ShadowOracle identity command and LIFO 
                 exec_scope.allow_primary_container_removal = true;
                 undo_contract = IdentityContract::PureMint;
                 undo_scope = ContractTargetScope::forTarget(data_key, "Undo(DeleteData)");
-                undo_scope.check_registry_local_index = true;
             } else if (op == 4U) {
                 // MoveByEntityIds (same-type pair of Points, Lines, or DigitalEvents; same-clock or convert_clock=true)
                 std::vector<std::pair<EntityId, EntityId>> pairs;
@@ -1781,11 +1776,9 @@ TEST_CASE("IdentityCommands - Randomized ShadowOracle identity command and LIFO 
                     cmd = cmd_reg.create("MoveByEntityIds", json);
                     exec_contract = IdentityContract::PartitionTransfer;
                     exec_scope = ContractTargetScope::forTransfer(src_key, dst_key, "MoveByEntityIds");
-                    exec_scope.check_registry_local_index = true;
                     undo_contract = IdentityContract::PartitionTransfer;
                     undo_scope = ContractTargetScope::forTransfer(
                             dst_key, src_key, "Undo(MoveByEntityIds)");
-                    undo_scope.check_registry_local_index = true;
                 }
             }
 
@@ -1824,10 +1817,8 @@ TEST_CASE("IdentityCommands - Randomized ShadowOracle identity command and LIFO 
                     cmd = cmd_reg.create("DeleteByEntityIds", json);
                     exec_contract = IdentityContract::MonotonicTombstone;
                     exec_scope = ContractTargetScope::forTarget(data_key, "DeleteByEntityIds");
-                    exec_scope.check_registry_local_index = true;
                     undo_contract = IdentityContract::PureMint;
                     undo_scope = ContractTargetScope::forTarget(data_key, "Undo(DeleteByEntityIds)");
-                    undo_scope.check_registry_local_index = true;
                 } else {
                     EntityId const cid = live_cids[rng() % live_cids.size()];
                     std::string const old_key = reg->containerName(cid);

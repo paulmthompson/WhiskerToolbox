@@ -9,7 +9,6 @@
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
-#include "oracle_v2/method_tables/MethodTableHelpers.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/StochasticDataBuilders.hpp"
 
@@ -25,9 +24,6 @@
 namespace Neuralyzer::Entity::OracleV2 {
 
 namespace {
-
-using MethodTables::makeReadOnlyScope;
-using MethodTables::makeTargetScope;
 
 struct TensorMethodCatalog {
     static constexpr std::string_view kType =
@@ -70,7 +66,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "dimensions_at_row_and_getColumn"};
     }
@@ -97,7 +93,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "materialize_materializeFlat_and_toArmadillo"};
     }
@@ -119,7 +115,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(target_key, /*require_ver_inc=*/true),
+                .scope = ContractTargetScope::forTarget(target_key, {}, /*require_ver_inc=*/true),
                 .type_name = kType,
                 .method_name = "setRow"};
     }
@@ -140,7 +136,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(key, /*require_ver_inc=*/true),
+                .scope = ContractTargetScope::forTarget(key, {}, /*require_ver_inc=*/true),
                 .type_name = kType,
                 .method_name = "setColumnNames"};
     }
@@ -167,7 +163,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(target_key, /*require_ver_inc=*/true),
+                .scope = ContractTargetScope::forTarget(target_key, {}, /*require_ver_inc=*/true),
                 .type_name = kType,
                 .method_name = "appendColumn_or_removeColumn"};
     }
@@ -192,7 +188,7 @@ struct TensorMethodCatalog {
             target->setData(compact, {4U, target->numColumns()});
             return MethodInvocationOutcome{
                     .effective_contract = IdentityContract::CoalesceOrBranch,
-                    .scope = makeTargetScope(target_key),
+                    .scope = ContractTargetScope::forTarget(target_key),
                     .type_name = kType,
                     .method_name = "setData"};
         }
@@ -232,7 +228,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
-                .scope = makeTargetScope(target_key),
+                .scope = ContractTargetScope::forTarget(target_key),
                 .type_name = kType,
                 .method_name = "appendRow_or_insertRow"};
     }
@@ -256,7 +252,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
-                .scope = makeTargetScope(target_key),
+                .scope = ContractTargetScope::forTarget(target_key),
                 .type_name = kType,
                 .method_name = "upsertRows"};
     }
@@ -279,7 +275,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::CoalesceOrBranch,
-                .scope = makeTargetScope(target_key),
+                .scope = ContractTargetScope::forTarget(target_key),
                 .type_name = kType,
                 .method_name = "setData"};
     }

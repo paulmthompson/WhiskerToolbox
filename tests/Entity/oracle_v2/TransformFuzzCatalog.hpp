@@ -8,14 +8,13 @@
  * single-input deterministic transform automatically resolves to `{DerivedTransformMapping,
  * InPlaceValueMutation}` by inspecting `ElementRegistry` metadata.
  *
- * @note Owns strictly test-side fuzz constraints and parameter bindings; transform execution,
+ * @note Owns strictly test-side fuzz constraints and contract overrides; transform execution,
  *       provenance recording, and temporal coupling stencils belong to `TransformsV2` and `Entity`.
  */
 #ifndef NEURALYZER_TESTS_ENTITY_ORACLE_V2_TRANSFORM_FUZZ_CATALOG_HPP
 #define NEURALYZER_TESTS_ENTITY_ORACLE_V2_TRANSFORM_FUZZ_CATALOG_HPP
 
 #include "oracle_v2/IdentityContract.hpp"
-#include "stochastic/SchemaParamSynthesizer.hpp"
 
 #include <string>
 #include <string_view>
@@ -41,9 +40,6 @@ struct TransformFuzzRule {
 
     /// Expected contract when revising a same-type derived container in place (Mode 2).
     IdentityContract mode2_in_place_contract = IdentityContract::InPlaceValueMutation;
-
-    /// Optional field-level workspace binding overrides forwarded to `SchemaParamSynthesizer`.
-    TestStochastic::FuzzFieldBindingMap param_bindings{};
 };
 
 /**

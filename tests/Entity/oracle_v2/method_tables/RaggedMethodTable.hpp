@@ -40,17 +40,13 @@ struct RaggedMethodCatalog {
     static constexpr std::string_view kType =
             Neuralyzer::TypeTraits::containerToString<DerivedT>();
 
-    static ClockTicks resolveFrameToTicks(RaggedTimeSeries<TData> const & series, TimeFrameIndex t) {
-        return frameIndexToClockTicks(t, series.getTimeFrame().get());
-    }
-
     static MethodInvocationOutcome invokeQueryAtTime(
             MethodFuzzSession & session,
             std::string const & /*key*/,
             DerivedT & primary,
             std::mt19937_64 & rng) {
         TimeFrameIndex const t = TestStochastic::randomFrame(rng);
-        ClockTicks const ticks = resolveFrameToTicks(primary, t);
+        ClockTicks const ticks = frameIndexToClockTicks(t, primary.getTimeFrame().get());
         std::size_t data_cnt = 0;
         for (auto const & elem: primary.getAtTime(ticks)) {
             (void) elem;
@@ -81,7 +77,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "getAtTime_and_getEntityIdsAtTime"};
     }
@@ -130,7 +126,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "getDataByEntityId_and_findTimeByEntityId"};
     }
@@ -178,7 +174,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "elementsView_view_and_createView_ClockTicksInterval"};
     }
@@ -237,7 +233,7 @@ struct RaggedMethodCatalog {
             default: {
                 auto materialized = primary.materialize();
                 materialized->addAtTime(
-                        resolveFrameToTicks(*materialized, t0),
+                        frameIndexToClockTicks(t0, materialized->getTimeFrame().get()),
                         TestStochastic::synthesizeRaggedPayload<TData>(session.next_payload_serial++),
                         NotifyObservers::No);
                 break;
@@ -246,7 +242,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "createView_and_materialize"};
     }
@@ -271,7 +267,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(key, /*require_ver_inc=*/!live_ids.empty()),
+                .scope = ContractTargetScope::forTarget(key, {}, /*require_ver_inc=*/!live_ids.empty()),
                 .type_name = kType,
                 .method_name = "getMutableData"};
     }
@@ -293,7 +289,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(key, /*require_ver_inc=*/true),
+                .scope = ContractTargetScope::forTarget(key, {}, /*require_ver_inc=*/true),
                 .type_name = kType,
                 .method_name = "changeImageSize"};
     }
@@ -318,12 +314,14 @@ struct RaggedMethodCatalog {
                     TestStochastic::randomNotify(rng));
         } else {
             (void) primary.addAtTime(
-                    resolveFrameToTicks(primary, t), payload, TestStochastic::randomNotify(rng));
+                    frameIndexToClockTicks(t, primary.getTimeFrame().get()),
+                    payload,
+                    TestStochastic::randomNotify(rng));
         }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "addAtTime_copy"};
     }
@@ -339,12 +337,12 @@ struct RaggedMethodCatalog {
         ClockTicks const ticks =
                 ((rng() & 3ULL) == 0ULL && session.secondary_clock)
                         ? session.secondary_clock->getTimeAtIndex(t)
-                        : resolveFrameToTicks(primary, t);
+                        : frameIndexToClockTicks(t, primary.getTimeFrame().get());
         (void) primary.addAtTime(ticks, std::move(payload), TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "addAtTime_move"};
     }
@@ -355,7 +353,7 @@ struct RaggedMethodCatalog {
             DerivedT & primary,
             std::mt19937_64 & rng) {
         TimeFrameIndex const t = TestStochastic::randomFrame(rng);
-        ClockTicks const ticks = resolveFrameToTicks(primary, t);
+        ClockTicks const ticks = frameIndexToClockTicks(t, primary.getTimeFrame().get());
         std::size_t const batch_n = 1U + TestStochastic::randomIndex(rng, 3U);
         std::vector<TData> batch;
         batch.reserve(batch_n);
@@ -371,7 +369,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "addAtTime_vector_batch"};
     }
@@ -390,7 +388,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
-                .scope = makeCopyScope(dst_key, key),
+                .scope = ContractTargetScope::forCopy(dst_key, key),
                 .type_name = kType,
                 .method_name = "copyByEntityIdsWithReceipt"};
     }
@@ -410,7 +408,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "clearByEntityId"};
     }
@@ -431,7 +429,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "clearByEntityIdsWithReceipt"};
     }
@@ -447,12 +445,12 @@ struct RaggedMethodCatalog {
             t = TimeFrameIndex{
                     snap.elements[TestStochastic::randomIndex(rng, snap.elements.size())].time_value};
         }
-        ClockTicks const ticks = resolveFrameToTicks(primary, t);
+        ClockTicks const ticks = frameIndexToClockTicks(t, primary.getTimeFrame().get());
         (void) primary.clearAtTime(ticks, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "clearAtTime"};
     }
@@ -472,7 +470,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PartitionTransfer,
-                .scope = makeTransferScope(key, dst_key),
+                .scope = ContractTargetScope::forTransfer(key, dst_key),
                 .type_name = kType,
                 .method_name = "moveByEntityIdsWithReceipt"};
     }
@@ -508,7 +506,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::CoalesceOrBranch,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "mergeOverwriteTo"};
     }

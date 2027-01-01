@@ -9,6 +9,7 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
+#include "oracle_v2/ContainerDigest.hpp"
 #include "oracle_v2/method_tables/MethodTableHelpers.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
@@ -24,21 +25,10 @@ namespace Neuralyzer::Entity::OracleV2 {
 namespace {
 
 using MethodTables::currentContainerIds;
-using MethodTables::makeCopyScope;
-using MethodTables::makeReadOnlyScope;
-using MethodTables::makeTargetScope;
-using MethodTables::makeTransferScope;
 
 struct EventMethodCatalog {
     static constexpr std::string_view kType =
             Neuralyzer::TypeTraits::containerToString<DigitalEventSeries>();
-
-    static ClockTicks resolveFrameToTicks(DigitalEventSeries const & series, TimeFrameIndex t) {
-        TimeFrame const * tf = series.getTimeFrame().get();
-        return (tf != nullptr && tf->getTotalFrameCount() > 0)
-                       ? tf->getTimeAtIndex(t)
-                       : ClockTicks{t.getValue()};
-    }
 
     static MethodInvocationOutcome invokeViewAndStoredGetters(
             MethodFuzzSession & /*session*/,
@@ -72,7 +62,7 @@ struct EventMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "view_and_getStoredEvent"};
     }
@@ -104,7 +94,7 @@ struct EventMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "viewInRange_and_viewTimesInRange"};
     }
@@ -116,8 +106,9 @@ struct EventMethodCatalog {
             std::mt19937_64 & rng) {
         auto const src_ptr = session.dm->getData<DigitalEventSeries>(key);
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
+        TimeFrame const * const tf = src_ptr->getTimeFrame().get();
         auto range_view = DigitalEventSeries::createView(
-                src_ptr, resolveFrameToTicks(*src_ptr, t0), resolveFrameToTicks(*src_ptr, t1));
+                src_ptr, frameIndexToClockTicks(t0, tf), frameIndexToClockTicks(t1, tf));
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng);
@@ -127,13 +118,15 @@ struct EventMethodCatalog {
             throw std::logic_error("DigitalEventSeries::createFullView size mismatch");
         }
         auto detached = primary.materialize();
-        detached->addEvent(resolveFrameToTicks(*detached, TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex}));
+        detached->addEvent(frameIndexToClockTicks(
+                TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex},
+                detached->getTimeFrame().get()));
         (void) range_view->size();
         (void) id_view->size();
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "createView_createFullView_and_materialize"};
     }
@@ -143,10 +136,11 @@ struct EventMethodCatalog {
             std::string const & key,
             DigitalEventSeries & primary,
             std::mt19937_64 & rng) {
-        primary.addEvent(resolveFrameToTicks(primary, TestStochastic::randomFrame(rng)));
+        primary.addEvent(
+                frameIndexToClockTicks(TestStochastic::randomFrame(rng), primary.getTimeFrame().get()));
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "addEvent"};
     }
@@ -165,7 +159,7 @@ struct EventMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
-                .scope = makeCopyScope(dst_key, key),
+                .scope = ContractTargetScope::forCopy(dst_key, key),
                 .type_name = kType,
                 .method_name = "copyByEntityIdsWithReceipt"};
     }
@@ -181,11 +175,11 @@ struct EventMethodCatalog {
             t = TimeFrameIndex{
                     snap.elements[TestStochastic::randomIndex(rng, snap.elements.size())].time_value};
         }
-        (void) primary.removeEvent(resolveFrameToTicks(primary, t));
+        (void) primary.removeEvent(frameIndexToClockTicks(t, primary.getTimeFrame().get()));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "removeEvent"};
     }
@@ -202,7 +196,7 @@ struct EventMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "deleteByEntityIdsWithReceipt"};
     }
@@ -215,7 +209,7 @@ struct EventMethodCatalog {
         primary.clear();
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "clear"};
     }
@@ -235,7 +229,7 @@ struct EventMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PartitionTransfer,
-                .scope = makeTransferScope(key, dst_key),
+                .scope = ContractTargetScope::forTransfer(key, dst_key),
                 .type_name = kType,
                 .method_name = "moveByEntityIdsWithReceipt"};
     }

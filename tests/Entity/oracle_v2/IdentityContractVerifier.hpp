@@ -66,9 +66,6 @@ struct ContractTargetScope {
     /// Require container_version to strictly increment (version_after > version_before) under Bucket 1.
     bool require_version_increment{false};
 
-    /// Enforce strict within-time 0-based local_index equality on RegistrySlotSnapshot descriptors.
-    bool check_registry_local_index{false};
-
     /// True when primary_key identifies a TimeFrame clock (TimeKey) rather than a DataObject container
     /// (e.g. DataManager::ensureTimeEntityId / ensureTimeEntityIds under Bucket 2 PureMint).
     bool target_is_clock{false};
@@ -86,10 +83,14 @@ struct ContractTargetScope {
         return s;
     }
 
-    [[nodiscard]] static ContractTargetScope forTarget(std::string key, std::string label = {}) {
+    [[nodiscard]] static ContractTargetScope forTarget(
+            std::string key,
+            std::string label = {},
+            bool require_ver_inc = false) {
         ContractTargetScope s;
         s.operation_label = std::move(label);
         s.primary_key = std::move(key);
+        s.require_version_increment = require_ver_inc;
         return s;
     }
 

@@ -10,6 +10,7 @@
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
+#include "oracle_v2/ContainerDigest.hpp"
 #include "oracle_v2/method_tables/MethodTableHelpers.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
@@ -28,27 +29,18 @@ namespace Neuralyzer::Entity::OracleV2 {
 namespace {
 
 using MethodTables::currentContainerIds;
-using MethodTables::makeCopyScope;
-using MethodTables::makeReadOnlyScope;
-using MethodTables::makeTargetScope;
 
 struct IntervalMethodCatalog {
     static constexpr std::string_view kType =
             Neuralyzer::TypeTraits::containerToString<DigitalIntervalSeries>();
 
-    static ClockTicks resolveFrameToTicks(DigitalIntervalSeries const & series, TimeFrameIndex t) {
-        TimeFrame const * tf = series.getTimeFrame().get();
-        return (tf != nullptr && tf->getTotalFrameCount() > 0)
-                       ? tf->getTimeAtIndex(t)
-                       : ClockTicks{t.getValue()};
-    }
-
     static ClockTicksInterval resolveIntervalToTicks(
             DigitalIntervalSeries const & series,
             TimeFrameInterval const & iv) {
+        TimeFrame const * const tf = series.getTimeFrame().get();
         return ClockTicksInterval{
-                resolveFrameToTicks(series, iv.start),
-                resolveFrameToTicks(series, iv.end)};
+                frameIndexToClockTicks(iv.start, tf),
+                frameIndexToClockTicks(iv.end, tf)};
     }
 
     static MethodInvocationOutcome invokeViewAndStoredGetters(
@@ -82,7 +74,7 @@ struct IntervalMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "view_and_getStoredInterval"};
     }
@@ -105,7 +97,7 @@ struct IntervalMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "viewInRange_and_hasIntervalAtTime"};
     }
@@ -130,7 +122,7 @@ struct IntervalMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "getIntervalByEntityId"};
     }
@@ -142,8 +134,9 @@ struct IntervalMethodCatalog {
             std::mt19937_64 & rng) {
         auto const src_ptr = session.dm->getData<DigitalIntervalSeries>(key);
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
+        TimeFrame const * const tf = src_ptr->getTimeFrame().get();
         auto range_view = DigitalIntervalSeries::createView(
-                src_ptr, resolveFrameToTicks(*src_ptr, t0), resolveFrameToTicks(*src_ptr, t1));
+                src_ptr, frameIndexToClockTicks(t0, tf), frameIndexToClockTicks(t1, tf));
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng);
@@ -166,7 +159,7 @@ struct IntervalMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "createView_createFullView_and_materialize"};
     }
@@ -190,7 +183,7 @@ struct IntervalMethodCatalog {
                         : IdentityContract::CoalesceOrBranch;
         return MethodInvocationOutcome{
                 .effective_contract = effective,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "addEvent"};
     }
@@ -210,13 +203,13 @@ struct IntervalMethodCatalog {
         if (dst_ptr->layout() == IntervalLayout::Overlapping) {
             return MethodInvocationOutcome{
                     .effective_contract = IdentityContract::PureMint,
-                    .scope = makeCopyScope(dst_key, key),
+                    .scope = ContractTargetScope::forCopy(dst_key, key),
                     .type_name = kType,
                     .method_name = "copyByEntityIdsWithReceipt"};
         }
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::CoalesceOrBranch,
-                .scope = makeTargetScope(dst_key),
+                .scope = ContractTargetScope::forTarget(dst_key),
                 .type_name = kType,
                 .method_name = "copyByEntityIdsWithReceipt"};
     }
@@ -235,7 +228,7 @@ struct IntervalMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "removeInterval"};
     }
@@ -262,7 +255,7 @@ struct IntervalMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
-                .scope = makeTargetScope(key),
+                .scope = ContractTargetScope::forTarget(key),
                 .type_name = kType,
                 .method_name = "removeIntervals"};
     }
@@ -278,11 +271,13 @@ struct IntervalMethodCatalog {
             target_key = "iv_dis_a";
             target = session.dm->getData<DigitalIntervalSeries>(target_key).get();
         }
-        target->setEventAtTime(resolveFrameToTicks(*target, TestStochastic::randomFrame(rng)), true);
+        target->setEventAtTime(
+                frameIndexToClockTicks(TestStochastic::randomFrame(rng), target->getTimeFrame().get()),
+                true);
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::CoalesceOrBranch,
-                .scope = makeTargetScope(target_key),
+                .scope = ContractTargetScope::forTarget(target_key),
                 .type_name = kType,
                 .method_name = "setEventAtTime_true"};
     }
@@ -306,11 +301,11 @@ struct IntervalMethodCatalog {
             t = TimeFrameIndex{
                     TestStochastic::randomInt64(rng, iv.start.getValue(), iv.end.getValue())};
         }
-        target->setEventAtTime(resolveFrameToTicks(*target, t), false);
+        target->setEventAtTime(frameIndexToClockTicks(t, target->getTimeFrame().get()), false);
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::CoalesceOrBranch,
-                .scope = makeTargetScope(target_key),
+                .scope = ContractTargetScope::forTarget(target_key),
                 .type_name = kType,
                 .method_name = "setEventAtTime_false"};
     }

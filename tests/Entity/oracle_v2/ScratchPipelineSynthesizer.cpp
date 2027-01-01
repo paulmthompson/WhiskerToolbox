@@ -57,7 +57,6 @@ using Neuralyzer::TestStochastic::randomIndex;
 using Neuralyzer::TestStochastic::SchemaParamSynthesizer;
 using Neuralyzer::TestStochastic::ScratchArtifactPool;
 using Neuralyzer::Transforms::V2::ElementRegistry;
-using Neuralyzer::Transforms::V2::resolveTypeChain;
 using Neuralyzer::Transforms::V2::Examples::loadStepFromDescriptor;
 using Neuralyzer::Transforms::V2::Examples::PipelineDescriptor;
 using Neuralyzer::Transforms::V2::Examples::PipelineMetadata;
@@ -65,7 +64,6 @@ using Neuralyzer::Transforms::V2::Examples::PipelineStepDescriptor;
 using Neuralyzer::Transforms::V2::Examples::savePipelineToFile;
 using Neuralyzer::TypeTraits::containerTypeIndexToDmDataType;
 using Neuralyzer::TypeTraits::tryDmDataTypeToContainerTypeIndex;
-using Neuralyzer::TypeTraits::TypeIndexMapper;
 
 [[nodiscard]] constexpr bool isMergeableRaggedType(DM_DataType const dt) noexcept {
     return dt == DM_DataType::Points || dt == DM_DataType::Line || dt == DM_DataType::Mask;
@@ -95,20 +93,6 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
 [[nodiscard]] bool isDefaultEligibleFuzzTransform(std::string_view const name) {
     TransformFuzzRule const rule = defaultTransformFuzzCatalog().resolveRule(name);
     return !rule.skip_pipeline_fuzz && !rule.skip_metamorphic_replay && !rule.is_expensive;
-}
-
-[[nodiscard]] std::vector<std::string> candidateTransformsForContainer(
-        ElementRegistry const & reg,
-        std::type_index const current_container,
-        TransformEligibilityFn const & eligibility_predicate) {
-    auto const is_eligible = [&](std::string const & name) {
-        return eligibility_predicate ? eligibility_predicate(name)
-                                     : isDefaultEligibleFuzzTransform(name);
-    };
-    auto candidates =
-            reg.getCompatibleTransformsForContainer(current_container, /*include_multi_input=*/false);
-    std::erase_if(candidates, [&](std::string const & name) { return !is_eligible(name); });
-    return candidates;
 }
 
 [[nodiscard]] PipelineStepDescriptor synthesizeValidStepDescriptor(
@@ -173,55 +157,31 @@ std::optional<SynthesizedTransformPipeline> synthesizeTransformPipeline(
     std::size_t const capped_max = std::max<std::size_t>(1U, max_steps);
     std::size_t const desired_steps = 1U + randomIndex(rng, capped_max);
 
-    std::type_index running_container = *start_container_opt;
-    std::vector<std::string> chosen_names;
-    chosen_names.reserve(desired_steps);
-    DM_DataType resolved_out_type = input_data_type;
-
-    for (std::size_t s = 0U; s < desired_steps; ++s) {
-        auto candidates =
-                candidateTransformsForContainer(reg, running_container, eligibility_predicate);
-        if (candidates.empty()) {
-            break;
-        }
-
-        std::vector<std::string> filtered;
-        if (prefer_mergeable_output) {
-            for (std::string const & cand: candidates) {
-                std::vector<std::string> trial = chosen_names;
-                trial.push_back(cand);
-                auto const chain = resolveTypeChain(*start_container_opt, trial);
-                auto const out_dt = containerTypeIndexToDmDataType(chain.output_container_type);
-                if (chain.all_valid && out_dt.has_value() && isMergeableRaggedType(*out_dt)) {
-                    filtered.push_back(cand);
-                }
-            }
-        }
-        auto const & pool = !filtered.empty() ? filtered : candidates;
-
-        // Shuffle-probe candidates until resolveTypeChain confirms a valid next container
-        std::size_t const start_pick = randomIndex(rng, pool.size());
-        bool appended = false;
-        for (std::size_t offset = 0U; offset < pool.size(); ++offset) {
-            std::string const & pick = pool[(start_pick + offset) % pool.size()];
-            std::vector<std::string> trial = chosen_names;
-            trial.push_back(pick);
-            auto const chain = resolveTypeChain(*start_container_opt, trial);
-            auto const out_dt = containerTypeIndexToDmDataType(chain.output_container_type);
-            if (chain.all_valid && out_dt.has_value()) {
-                chosen_names.push_back(pick);
-                running_container = chain.output_container_type;
-                resolved_out_type = *out_dt;
-                appended = true;
-                break;
-            }
-        }
-        if (!appended) {
-            break;
-        }
+    TestStochastic::TypedTransformChainOptions chain_opts;
+    chain_opts.max_steps = desired_steps;
+    chain_opts.require_dm_data_type_output = true;
+    chain_opts.eligibility_predicate =
+            eligibility_predicate
+                    ? eligibility_predicate
+                    : TransformEligibilityFn{[](std::string_view const name) {
+                          return isDefaultEligibleFuzzTransform(name);
+                      }};
+    if (prefer_mergeable_output) {
+        chain_opts.preferred_output_predicate = [](std::type_index const out_type) {
+            auto const out_dt = containerTypeIndexToDmDataType(out_type);
+            return out_dt.has_value() && isMergeableRaggedType(*out_dt);
+        };
     }
+    chain_opts.pick_start_index = [&](std::size_t, std::size_t const pool_size) {
+        return randomIndex(rng, pool_size);
+    };
 
-    if (chosen_names.empty()) {
+    auto chain = TestStochastic::buildTypedTransformChain(*start_container_opt, chain_opts);
+    if (chain.step_names.empty()) {
+        return std::nullopt;
+    }
+    auto const resolved_out_type = containerTypeIndexToDmDataType(chain.output_container_type);
+    if (!resolved_out_type.has_value()) {
         return std::nullopt;
     }
 
@@ -230,11 +190,11 @@ std::optional<SynthesizedTransformPipeline> synthesizeTransformPipeline(
     meta.name = "ScratchSynthesizedPipeline";
     meta.version = "1.0";
     out.descriptor.metadata = std::move(meta);
-    out.output_data_type = resolved_out_type;
+    out.output_data_type = *resolved_out_type;
 
-    for (std::size_t i = 0U; i < chosen_names.size(); ++i) {
+    for (std::size_t i = 0U; i < chain.step_names.size(); ++i) {
         PipelineStepDescriptor step_desc = synthesizeValidStepDescriptor(
-                reg, chosen_names[i], i, dm, rng, next_symbol_serial);
+                reg, chain.step_names[i], i, dm, rng, next_symbol_serial);
         auto loaded = loadStepFromDescriptor(step_desc);
         if (!loaded) {
             step_desc.parameters = std::nullopt;
@@ -247,7 +207,7 @@ std::optional<SynthesizedTransformPipeline> synthesizeTransformPipeline(
         out.descriptor.steps.push_back(std::move(step_desc));
     }
 
-    out.step_names = std::move(chosen_names);
+    out.step_names = std::move(chain.step_names);
     return out;
 }
 

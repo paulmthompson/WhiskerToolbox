@@ -198,6 +198,88 @@ using TypeTraits::variantElementCount;
 
 }// namespace
 
+TypedTransformChain buildTypedTransformChain(
+        std::type_index const start_container,
+        TypedTransformChainOptions const & options) {
+    TypedTransformChain result;
+    if (options.max_steps == 0U) {
+        return result;
+    }
+
+    auto const & reg = ElementRegistry::instance();
+    std::type_index running_container = start_container;
+    result.step_names.reserve(options.max_steps);
+    bool used_expensive_step = false;
+
+    auto const is_valid_output = [&](std::type_index const out_type) -> bool {
+        if (out_type == std::type_index(typeid(void))) {
+            return false;
+        }
+        if (options.require_dm_data_type_output) {
+            return TypeTraits::containerTypeIndexToDmDataType(out_type).has_value();
+        }
+        return true;
+    };
+
+    for (std::size_t step_idx = 0U; step_idx < options.max_steps; ++step_idx) {
+        auto candidates = reg.getCompatibleTransformsForContainer(
+                running_container, /*include_multi_input=*/false);
+        if (options.eligibility_predicate) {
+            std::erase_if(candidates, [&](std::string const & name) {
+                return !options.eligibility_predicate(name);
+            });
+        }
+        if (options.allow_at_most_one_expensive_step && used_expensive_step) {
+            std::erase_if(candidates, [&](std::string const & name) {
+                return reg.isExpensiveTransform(name);
+            });
+        }
+        if (candidates.empty()) {
+            break;
+        }
+
+        std::vector<std::string> preferred;
+        if (options.preferred_output_predicate) {
+            for (std::string const & cand: candidates) {
+                result.step_names.push_back(cand);
+                auto const chain = resolveTypeChain(start_container, result.step_names);
+                result.step_names.pop_back();
+                if (chain.all_valid && is_valid_output(chain.output_container_type) &&
+                    options.preferred_output_predicate(chain.output_container_type)) {
+                    preferred.push_back(cand);
+                }
+            }
+        }
+        auto const & pool = !preferred.empty() ? preferred : candidates;
+
+        std::size_t const start_pick =
+                options.pick_start_index
+                        ? (options.pick_start_index(step_idx, pool.size()) % pool.size())
+                        : 0U;
+        bool appended = false;
+        for (std::size_t offset = 0U; offset < pool.size(); ++offset) {
+            std::string const & cand = pool[(start_pick + offset) % pool.size()];
+            result.step_names.push_back(cand);
+            auto const chain = resolveTypeChain(start_container, result.step_names);
+            if (chain.all_valid && is_valid_output(chain.output_container_type)) {
+                running_container = chain.output_container_type;
+                result.output_container_type = chain.output_container_type;
+                if (reg.isExpensiveTransform(cand)) {
+                    used_expensive_step = true;
+                }
+                appended = true;
+                break;
+            }
+            result.step_names.pop_back();
+        }
+        if (!appended) {
+            break;
+        }
+    }
+
+    return result;
+}
+
 std::optional<PipelineDescriptor> decodeTypedPipelineDescriptorForContainerType(
         std::type_index const start_container,
         std::span<FuzzStepSpec const> const step_specs,
@@ -207,46 +289,18 @@ std::optional<PipelineDescriptor> decodeTypedPipelineDescriptorForContainerType(
     }
 
     auto const & reg = ElementRegistry::instance();
-    std::type_index running_container = start_container;
-
-    std::vector<std::string> chosen_names;
-    chosen_names.reserve(step_specs.size());
-    bool used_expensive_step = false;
-
-    for (FuzzStepSpec const & step_spec: step_specs) {
-        auto candidates =
-                reg.getCompatibleTransformsForContainer(running_container, /*include_multi_input=*/false);
-        if (used_expensive_step) {
-            std::erase_if(candidates, [&](std::string const & name) {
-                return reg.isExpensiveTransform(name);
-            });
-        }
-        if (candidates.empty()) {
-            break;
-        }
-
-        std::size_t const start_pick =
-                static_cast<std::size_t>(step_spec.transform_selector) % candidates.size();
-        bool appended = false;
-        for (std::size_t offset = 0U; offset < candidates.size(); ++offset) {
-            std::string const & cand = candidates[(start_pick + offset) % candidates.size()];
-            std::vector<std::string> trial = chosen_names;
-            trial.push_back(cand);
-            auto const chain = resolveTypeChain(start_container, trial);
-            if (chain.all_valid && chain.output_container_type != std::type_index(typeid(void))) {
-                chosen_names.push_back(cand);
-                running_container = chain.output_container_type;
-                if (reg.isExpensiveTransform(cand)) {
-                    used_expensive_step = true;
-                }
-                appended = true;
-                break;
-            }
-        }
-        if (!appended) {
-            break;
-        }
-    }
+    auto const chain = buildTypedTransformChain(
+            start_container,
+            TypedTransformChainOptions{
+                    .max_steps = step_specs.size(),
+                    .allow_at_most_one_expensive_step = true,
+                    .pick_start_index =
+                            [&](std::size_t const step_idx, std::size_t const pool_size) {
+                                return static_cast<std::size_t>(
+                                               step_specs[step_idx].transform_selector) %
+                                       pool_size;
+                            }});
+    auto const & chosen_names = chain.step_names;
 
     if (chosen_names.empty()) {
         return std::nullopt;

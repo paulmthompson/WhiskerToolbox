@@ -11,7 +11,7 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
-#include "oracle_v2/method_tables/MethodTableHelpers.hpp"
+#include "oracle_v2/ContainerDigest.hpp"
 #include "stochastic/FuzzRng.hpp"
 
 #include <array>
@@ -24,18 +24,9 @@ namespace Neuralyzer::Entity::OracleV2 {
 
 namespace {
 
-using MethodTables::makeReadOnlyScope;
-
 struct AnalogMethodCatalog {
     static constexpr std::string_view kType =
             Neuralyzer::TypeTraits::containerToString<AnalogTimeSeries>();
-
-    static ClockTicks resolveFrameToTicks(AnalogTimeSeries const & series, TimeFrameIndex t) {
-        TimeFrame const * tf = series.getTimeFrame().get();
-        return (tf != nullptr && tf->getTotalFrameCount() > 0)
-                       ? tf->getTimeAtIndex(t)
-                       : ClockTicks{t.getValue()};
-    }
 
     static MethodInvocationOutcome invokeSpanAndMetadataQueries(
             MethodFuzzSession & /*session*/,
@@ -52,7 +43,7 @@ struct AnalogMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "getNumSamples_and_getAnalogTimeSeries"};
     }
@@ -63,8 +54,9 @@ struct AnalogMethodCatalog {
             AnalogTimeSeries & primary,
             std::mt19937_64 & rng) {
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-        ClockTicks const c0 = resolveFrameToTicks(primary, t0);
-        ClockTicks const c1 = resolveFrameToTicks(primary, t1);
+        TimeFrame const * const tf = primary.getTimeFrame().get();
+        ClockTicks const c0 = frameIndexToClockTicks(t0, tf);
+        ClockTicks const c1 = frameIndexToClockTicks(t1, tf);
         (void) primary.getDataInRange(c0, c1);
         if (session.secondary_clock && session.secondary_clock->getTotalFrameCount() > 0) {
             (void) primary.getDataInRange(ClockTicksInterval{
@@ -75,7 +67,7 @@ struct AnalogMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "getDataInRange_and_getAtTime"};
     }
@@ -95,23 +87,21 @@ struct AnalogMethodCatalog {
             throw std::logic_error("AnalogTimeSeries view() count mismatch");
         }
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-        ClockTicksInterval const primary_ticks =
-                (session.primary_clock && session.primary_clock->getTotalFrameCount() > 0)
-                        ? ClockTicksInterval{
-                                  session.primary_clock->getTimeAtIndex(t0),
-                                  session.primary_clock->getTimeAtIndex(t1)}
-                        : ClockTicksInterval{ClockTicks{t0.getValue()}, ClockTicks{t1.getValue()}};
+        ClockTicksInterval const primary_ticks{
+                frameIndexToClockTicks(t0, session.primary_clock.get()),
+                frameIndexToClockTicks(t1, session.primary_clock.get())};
         for (auto const tv: primary.viewInRange(primary_ticks)) {
             (void) tv.time();
             (void) tv.value();
         }
+        TimeFrame const * const tf = primary.getTimeFrame().get();
         auto const span_pair = primary.getTimeValueSpanInRange(
-                resolveFrameToTicks(primary, t0), resolveFrameToTicks(primary, t1));
+                frameIndexToClockTicks(t0, tf), frameIndexToClockTicks(t1, tf));
         (void) span_pair.values.size();
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "view_and_viewInRange"};
     }
@@ -123,8 +113,9 @@ struct AnalogMethodCatalog {
             std::mt19937_64 & rng) {
         auto const src_ptr = session.dm->getData<AnalogTimeSeries>(key);
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-        ClockTicks const c0 = resolveFrameToTicks(*src_ptr, t0);
-        ClockTicks const c1 = resolveFrameToTicks(*src_ptr, t1);
+        TimeFrame const * const tf = src_ptr->getTimeFrame().get();
+        ClockTicks const c0 = frameIndexToClockTicks(t0, tf);
+        ClockTicks const c1 = frameIndexToClockTicks(t1, tf);
         auto sub_view = AnalogTimeSeries::createView(src_ptr, c0, c1);
         auto nested_view = AnalogTimeSeries::createView(sub_view, c0, c1);
         if (nested_view->getNumSamples() != sub_view->getNumSamples()) {
@@ -137,7 +128,7 @@ struct AnalogMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
-                .scope = makeReadOnlyScope(),
+                .scope = ContractTargetScope::readOnly(),
                 .type_name = kType,
                 .method_name = "createView_and_materialize"};
     }

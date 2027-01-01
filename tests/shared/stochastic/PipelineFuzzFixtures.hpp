@@ -21,10 +21,13 @@
 #include "TransformsV2/io/PipelineLoader.hpp"
 #include "stochastic/StochasticDataBuilders.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <typeindex>
 #include <vector>
@@ -49,6 +52,41 @@ struct FuzzPreReductionSpec {
     std::uint8_t target_field_selector = 0;
     std::vector<double> reduction_knobs{};
 };
+
+/**
+ * @brief Result of building a type-validated single-input `TransformsV2` transform chain.
+ */
+struct TypedTransformChain {
+    std::vector<std::string> step_names{};
+    std::type_index output_container_type{typeid(void)};
+};
+
+/**
+ * @brief Policy controlling candidate filtering and step-index selection in `buildTypedTransformChain()`.
+ */
+struct TypedTransformChainOptions {
+    /// Maximum number of steps to chain.
+    std::size_t max_steps = 1U;
+    /// Reject chains that include more than one transform marked `is_expensive`.
+    bool allow_at_most_one_expensive_step = false;
+    /// Require the resolved output container type to map to a valid `DM_DataType`.
+    bool require_dm_data_type_output = false;
+    /// Optional predicate filtering eligible transform names (empty = allow all single-input transforms).
+    std::function<bool(std::string_view)> eligibility_predicate{};
+    /// Optional soft-preference predicate on valid candidate output container types (falls back to
+    /// all candidates when none satisfy the preference).
+    std::function<bool(std::type_index)> preferred_output_predicate{};
+    /// Callback returning the starting probe index in `[0, pool_size)` for step `step_idx` (defaults to `0`).
+    std::function<std::size_t(std::size_t step_idx, std::size_t pool_size)> pick_start_index{};
+};
+
+/**
+ * @brief Build a `1..max_steps` single-input `TransformsV2` transform chain starting from
+ *        @p start_container via `ElementRegistry` and `resolveTypeChain()`.
+ */
+[[nodiscard]] TypedTransformChain buildTypedTransformChain(
+        std::type_index start_container,
+        TypedTransformChainOptions const & options);
 
 /**
  * @brief Decode `1..N` step specs (and optional pre-reduction bindings) into a type-valid

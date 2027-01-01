@@ -297,8 +297,7 @@ struct FuzzSamplePayload {
  * @brief Framework-agnostic specification of a small synthetic `DataTypeVariant` container.
  *
  * Consumed directly by coverage-guided Google `FuzzTest` `StructOf` domains (preserving raw
- * IEEE-754 float mutations such as `NaN`, `+-Inf`, and large excursions) as well as seeded
- * `std::mt19937_64` callers via `makeRandomContainerSpec()`.
+ * IEEE-754 float mutations such as `NaN`, `+-Inf`, and large excursions).
  */
 struct FuzzContainerSpec {
     DM_DataType data_type = DM_DataType::Analog;
@@ -385,22 +384,6 @@ template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
  *        row/storage representations) from @p spec.
  */
 [[nodiscard]] DataTypeVariant buildFuzzContainer(FuzzContainerSpec const & spec);
-
-/**
- * @brief Draw a randomized `FuzzContainerSpec` for @p data_type from @p rng.
- */
-[[nodiscard]] FuzzContainerSpec makeRandomContainerSpec(
-        DM_DataType data_type,
-        std::mt19937_64 & rng,
-        std::size_t max_samples = 12);
-
-/**
- * @brief Draw and materialize a randomized `DataTypeVariant` for @p data_type from @p rng.
- */
-[[nodiscard]] DataTypeVariant makeRandomContainerVariant(
-        DM_DataType data_type,
-        std::mt19937_64 & rng,
-        std::size_t max_samples = 12);
 
 }// namespace Neuralyzer::TestStochastic
 
