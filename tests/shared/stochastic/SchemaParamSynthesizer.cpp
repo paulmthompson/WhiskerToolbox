@@ -231,19 +231,33 @@ void eraseObjectField(
             double const raw_max = *eff_max;
             hi = static_cast<std::int64_t>(
                     eff_excl_max ? (std::ceil(raw_max) - 1.0) : std::floor(raw_max));
+            if (!eff_min.has_value() && lo > hi) {
+                lo = hi - 32;
+            }
         } else if (lo >= 1) {
             hi = lo + 3;
         } else if (lo > hi) {
             hi = lo + 32;
         }
         if (lo > hi) {
-            std::swap(lo, hi);
+            hi = lo;
         }
         constexpr auto kIntMin = static_cast<std::int64_t>(std::numeric_limits<int>::min() / 2);
         constexpr auto kIntMax = static_cast<std::int64_t>(std::numeric_limits<int>::max() / 2);
         lo = std::clamp(lo, kIntMin, kIntMax);
         hi = std::clamp(hi, lo, kIntMax);
         if (hi - lo > 64) {
+            if (lo < 0 && hi > 0) {
+                std::int64_t const radius = ((rng() % 10ULL) == 0ULL) ? 96 : 32;
+                std::int64_t const soft_lo = std::max<std::int64_t>(lo, -radius);
+                std::int64_t const soft_hi = std::min<std::int64_t>(hi, radius);
+                return rfl::Generic{static_cast<int>(randomInt64(rng, soft_lo, soft_hi))};
+            }
+            if (hi <= 0) {
+                std::int64_t const span = ((rng() % 10ULL) == 0ULL) ? 192 : 63;
+                std::int64_t const soft_lo = std::max<std::int64_t>(lo, hi - span);
+                return rfl::Generic{static_cast<int>(randomInt64(rng, soft_lo, hi))};
+            }
             std::int64_t const soft_hi =
                     ((rng() % 10ULL) == 0ULL) ? std::min<std::int64_t>(hi, lo + 192) : (lo + 63);
             return rfl::Generic{static_cast<int>(randomInt64(rng, lo, soft_hi))};
@@ -298,11 +312,14 @@ void eraseObjectField(
         if (eff_max.has_value()) {
             double const eps = std::max(1e-5, std::abs(*eff_max) * 1e-4);
             hi = eff_excl_max ? (*eff_max - eps) : *eff_max;
+            if (!eff_min.has_value() && lo > hi) {
+                lo = hi - 10.0;
+            }
         } else if (lo >= hi) {
             hi = lo + 10.0;
         }
         if (lo > hi) {
-            std::swap(lo, hi);
+            hi = lo;
         }
         std::uniform_real_distribution<double> dist(lo, hi);
         return rfl::Generic{dist(rng)};
@@ -418,6 +435,14 @@ void synthesizeObjectFromSchema(
 
     // Pass 1: Independent fields
     for (ParameterFieldDescriptor const & field: schema.fields) {
+        if (field.is_hidden) {
+            if (!field.is_optional && field.default_value_json.has_value()) {
+                if (auto parsed = rfl::json::read<rfl::Generic>(*field.default_value_json)) {
+                    setOrReplaceObjectField(out_obj, field.name, std::move(*parsed));
+                }
+            }
+            continue;
+        }
         FuzzFieldBinding const & binding = lookupFieldBinding(options, field.name);
 
         if (binding.role == FuzzFieldRole::EntityIdList) {
@@ -541,7 +566,8 @@ void synthesizeObjectFromSchema(
             }
             case FuzzFieldRole::FrameIndex: {
                 if (options.allow_runtime_frame_variables &&
-                    field.type_name == "std::string" &&
+                    (field.type_name == "std::string" || field.type_name == "int" ||
+                     field.type_name == "int64_t") &&
                     (rng() % 5ULL) == 0ULL) {
                     char const * var_expr =
                             ((rng() & 1ULL) != 0ULL) ? "${mark_frame}" : "${current_frame}";
@@ -721,7 +747,16 @@ void synthesizeObjectFromSchema(
                 break;
             }
             case FuzzFieldRole::TargetDataKey: {
-                if (related_bool.has_value()) {
+                ParameterFieldDescriptor const * const rel_field_desc =
+                        schema.field(binding.related_field);
+                bool const rel_is_bool =
+                        (rel_field_desc != nullptr && rel_field_desc->type_name == "bool");
+                if (related_bool.has_value() || rel_is_bool) {
+                    bool const default_bool =
+                            rel_field_desc != nullptr &&
+                            rel_field_desc->default_value_json.has_value() &&
+                            *rel_field_desc->default_value_json == "true";
+                    bool const flag_val = related_bool.value_or(default_bool);
                     std::vector<LiveContainerEntry const *> compatible;
                     for (LiveContainerEntry const & entry: live_containers) {
                         if (!containsString(options.excluded_primary_keys, entry.key) &&
@@ -729,7 +764,22 @@ void synthesizeObjectFromSchema(
                             compatible.push_back(&entry);
                         }
                     }
-                    if (!*related_bool) {
+                    if (binding.target_must_not_exist) {
+                        // overwrite flag semantics (e.g. CreateData, CloneData):
+                        // overwrite=false requires a fresh key; overwrite=true may overwrite existing or mint fresh.
+                        if (flag_val && !compatible.empty() && (rng() & 1ULL) != 0ULL) {
+                            setOrReplaceObjectField(
+                                    out_obj,
+                                    field.name,
+                                    rfl::Generic{
+                                            compatible[randomIndex(rng, compatible.size())]->key});
+                        } else {
+                            setOrReplaceObjectField(
+                                    out_obj,
+                                    field.name,
+                                    rfl::Generic{mintFreshDataKey(dm, next_symbol_serial)});
+                        }
+                    } else if (!flag_val) {
                         if (!compatible.empty()) {
                             setOrReplaceObjectField(
                                     out_obj,
@@ -831,7 +881,16 @@ void synthesizeObjectFromSchema(
                 break;
             }
             case FuzzFieldRole::NewTimeKey: {
-                if (related_bool.has_value()) {
+                ParameterFieldDescriptor const * const rel_field_desc =
+                        schema.field(binding.related_field);
+                bool const rel_is_bool =
+                        (rel_field_desc != nullptr && rel_field_desc->type_name == "bool");
+                if (related_bool.has_value() || rel_is_bool) {
+                    bool const default_bool =
+                            rel_field_desc != nullptr &&
+                            rel_field_desc->default_value_json.has_value() &&
+                            *rel_field_desc->default_value_json == "true";
+                    bool const allow_overwrite = related_bool.value_or(default_bool);
                     std::int64_t src_frames = 0;
                     for (ParameterFieldDescriptor const & sib: schema.fields) {
                         if (lookupFieldBinding(options, sib.name).role ==
@@ -859,7 +918,7 @@ void synthesizeObjectFromSchema(
                         }
                     }
 
-                    if (*related_bool && !live_clocks.empty() && (rng() & 1ULL) != 0ULL) {
+                    if (allow_overwrite && !live_clocks.empty() && (rng() & 1ULL) != 0ULL) {
                         std::vector<std::string const *> non_shrinking;
                         for (std::string const & tk: live_clocks) {
                             auto const tf = dm.getTime(TimeKey(tk));
@@ -1087,6 +1146,33 @@ void synthesizeObjectFromSchema(
                             break;
                         }
                     }
+                    if (EntityId const cid = dm.resolveDataKey(*related_val); cid.isValid()) {
+                        DM_DataType const dt = dm.getType(cid);
+                        std::string_view prefix;
+                        if (dt == DM_DataType::DigitalInterval) {
+                            prefix = "interval";
+                        } else if (dt == DM_DataType::DigitalEvent) {
+                            prefix = "event";
+                        }
+                        if (!prefix.empty()) {
+                            std::vector<std::string> matching;
+                            for (std::string const & choice: field.allowed_values) {
+                                if (choice.starts_with(prefix)) {
+                                    matching.push_back(choice);
+                                }
+                            }
+                            if (!matching.empty()) {
+                                setOrReplaceObjectField(
+                                        out_obj,
+                                        field.name,
+                                        rfl::Generic{matching[randomIndex(rng, matching.size())]});
+                                break;
+                            }
+                            setOrReplaceObjectField(
+                                    out_obj, field.name, rfl::Generic{std::string{prefix}});
+                            break;
+                        }
+                    }
                 }
                 setOrReplaceObjectField(out_obj, field.name, rfl::Generic{"PointData"});
                 break;
@@ -1266,6 +1352,9 @@ void synthesizeObjectFromSchema(
     std::string group_id_name;
 
     for (ParameterFieldDescriptor const & field: schema.fields) {
+        if (field.is_hidden) {
+            continue;
+        }
         FuzzFieldBinding const & binding = lookupFieldBinding(options, field.name);
 
         if (binding.role == FuzzFieldRole::ExistingDataKey && !field.is_vector) {
@@ -1327,7 +1416,18 @@ void synthesizeObjectFromSchema(
                 }
             }
         } else if (binding.role == FuzzFieldRole::TargetDataKey) {
-            if (binding.target_must_not_exist) {
+            ParameterFieldDescriptor const * const rel_desc = schema.field(binding.related_field);
+            bool const rel_is_bool = (rel_desc != nullptr && rel_desc->type_name == "bool");
+            if (binding.target_must_not_exist && rel_is_bool) {
+                for (LiveContainerEntry const & entry: live_containers) {
+                    faults.push_back(FaultCandidate{
+                            .kind = FaultCandidate::CollidingNewTimeKeyWithoutOverwrite,
+                            .field_a = field.name,
+                            .field_b = binding.related_field,
+                            .payload = entry.key});
+                    break;
+                }
+            } else if (binding.target_must_not_exist) {
                 auto const old_key = binding.related_field.empty()
                                              ? std::nullopt
                                              : getObjectString(obj, binding.related_field);
@@ -1341,8 +1441,7 @@ void synthesizeObjectFromSchema(
                         break;
                     }
                 }
-            } else if (!binding.related_field.empty() &&
-                       getObjectBool(obj, binding.related_field).has_value()) {
+            } else if (rel_is_bool) {
                 faults.push_back(FaultCandidate{
                         .kind = FaultCandidate::MissingTargetWithoutCreateFlag,
                         .field_a = field.name,
@@ -1368,8 +1467,9 @@ void synthesizeObjectFromSchema(
                     .field_b = {},
                     .payload = "__nonexistent_clock_key__"});
         } else if (binding.role == FuzzFieldRole::NewTimeKey) {
-            if (!binding.related_field.empty() &&
-                getObjectBool(obj, binding.related_field).has_value()) {
+            ParameterFieldDescriptor const * const rel_desc = schema.field(binding.related_field);
+            bool const rel_is_bool = (rel_desc != nullptr && rel_desc->type_name == "bool");
+            if (rel_is_bool) {
                 if (!live_clocks.empty()) {
                     faults.push_back(FaultCandidate{
                             .kind = FaultCandidate::CollidingNewTimeKeyWithoutOverwrite,
@@ -1633,13 +1733,25 @@ struct KnobStreamCursor {
             hi = static_cast<std::int64_t>(
                     field.is_exclusive_max ? (std::ceil(*field.max_value) - 1.0)
                                            : std::floor(*field.max_value));
+            if (!field.min_value.has_value() && lo > hi) {
+                lo = hi - 32;
+            }
         } else {
             hi = std::max<std::int64_t>(lo + 24, 16);
         }
         if (lo > hi) {
-            std::swap(lo, hi);
+            hi = lo;
         }
-        hi = std::min<std::int64_t>(hi, lo + 64);
+        if (hi - lo > 64) {
+            if (lo < 0 && hi > 0) {
+                lo = std::max<std::int64_t>(lo, -32);
+                hi = std::min<std::int64_t>(hi, 32);
+            } else if (hi <= 0) {
+                lo = std::max<std::int64_t>(lo, hi - 64);
+            } else {
+                hi = std::min<std::int64_t>(hi, lo + 64);
+            }
+        }
 
         if (std::isfinite(raw)) {
             if (raw >= static_cast<double>(lo) && raw <= static_cast<double>(hi)) {
@@ -1671,13 +1783,16 @@ struct KnobStreamCursor {
         if (field.max_value.has_value()) {
             double const eps = std::max(1e-5, std::abs(*field.max_value) * 1e-4);
             hi = field.is_exclusive_max ? (*field.max_value - eps) : *field.max_value;
+            if (!field.min_value.has_value() && lo > hi) {
+                lo = hi - 64.0;
+            }
         } else if (auto const def_val = parseDefaultNumeric(field); def_val.has_value()) {
             hi = std::max({lo + 32.0, std::clamp(std::abs(*def_val) * 2.0, 32.0, 40000.0), 512.0});
         } else if (lo >= hi) {
             hi = lo + 64.0;
         }
         if (lo > hi) {
-            std::swap(lo, hi);
+            hi = lo;
         }
 
         if (std::isfinite(raw) && raw >= lo && raw <= hi) {
@@ -1707,6 +1822,14 @@ void synthesizeSchemaObjectFromKnobs(
         KnobStreamCursor & cursor,
         rfl::Generic::Object & out_obj) {
     for (ParameterFieldDescriptor const & field: schema.fields) {
+        if (field.is_hidden) {
+            if (!field.is_optional && field.default_value_json.has_value()) {
+                if (auto parsed = rfl::json::read<rfl::Generic>(*field.default_value_json)) {
+                    out_obj[field.name] = std::move(*parsed);
+                }
+            }
+            continue;
+        }
         if (field.is_optional && (cursor.nextChoice() & 3U) == 0U) {
             continue;
         }

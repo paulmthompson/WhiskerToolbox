@@ -9,10 +9,69 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 
 namespace Neuralyzer::TensorDesign {
+
+namespace {
+
+[[nodiscard]] bool tryReadStringField(
+        nlohmann::json const & obj,
+        char const * const key,
+        std::string & out) {
+    if (!obj.contains(key)) {
+        return true;
+    }
+    auto const & val = obj[key];
+    if (!val.is_string()) {
+        return false;
+    }
+    out = val.get<std::string>();
+    return true;
+}
+
+[[nodiscard]] bool tryReadInt64Field(
+        nlohmann::json const & obj,
+        char const * const key,
+        std::int64_t & out) {
+    if (!obj.contains(key)) {
+        return true;
+    }
+    auto const & val = obj[key];
+    if (val.is_number_unsigned()) {
+        auto const u = val.get<std::uint64_t>();
+        if (u > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+            return false;
+        }
+        out = static_cast<std::int64_t>(u);
+        return true;
+    }
+    if (val.is_number_integer()) {
+        out = val.get<std::int64_t>();
+        return true;
+    }
+    return false;
+}
+
+[[nodiscard]] bool tryReadDoubleField(
+        nlohmann::json const & obj,
+        char const * const key,
+        double & out) {
+    if (!obj.contains(key)) {
+        return true;
+    }
+    auto const & val = obj[key];
+    if (!val.is_number()) {
+        return false;
+    }
+    out = val.get<double>();
+    return true;
+}
+
+}// namespace
 
 bool ColumnRecipePresetRegistry::registerPreset(std::unique_ptr<IColumnAggregator> aggregator) {
     if (!aggregator) {
@@ -91,13 +150,21 @@ std::optional<ColumnRecipePresetArgs> parseColumnRecipePresetArgs(nlohmann::json
     }
 
     ColumnRecipePresetArgs args;
-    args.output_name = parameters.value("output_name", parameters.value("name", std::string{}));
-    args.source_key = parameters.value("source_key", std::string{});
-    args.name_prefix = parameters.value("name_prefix", std::string{});
-    args.pre = parameters.value("pre", int64_t{0});
-    args.post = parameters.value("post", int64_t{0});
-    args.window_start = parameters.value("window_start", 0.0);
-    args.window_end = parameters.value("window_end", 0.0);
+    if (parameters.contains("output_name")) {
+        if (!tryReadStringField(parameters, "output_name", args.output_name)) {
+            return std::nullopt;
+        }
+    } else if (!tryReadStringField(parameters, "name", args.output_name)) {
+        return std::nullopt;
+    }
+    if (!tryReadStringField(parameters, "source_key", args.source_key) ||
+        !tryReadStringField(parameters, "name_prefix", args.name_prefix) ||
+        !tryReadInt64Field(parameters, "pre", args.pre) ||
+        !tryReadInt64Field(parameters, "post", args.post) ||
+        !tryReadDoubleField(parameters, "window_start", args.window_start) ||
+        !tryReadDoubleField(parameters, "window_end", args.window_end)) {
+        return std::nullopt;
+    }
 
     if (parameters.contains("source_keys")) {
         if (!parameters["source_keys"].is_array()) {

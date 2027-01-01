@@ -96,6 +96,9 @@ public:
     /// Clear recorded violations and counters while preserving or resetting the ledger.
     void clearViolations() noexcept { _violations.clear(); }
 
+    /// Release tracked raw ICommand* bindings whenever the caller clears its undo stack.
+    void clearPendingUndos() noexcept { _pending_undos.clear(); }
+
 private:
     struct PendingUndoBinding {
         IdentityContract undo_contract{IdentityContract::IdentityInvariant};

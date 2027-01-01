@@ -4,6 +4,7 @@
  */
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
 
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
@@ -146,8 +147,19 @@ void seedWorkspaceFamily(
             out_slots.push_back(HostedDataSlot{.key = "ten_lazy", .data_type = family});
             break;
         }
+        case DM_DataType::RaggedAnalog: {
+            auto builder = RaggedAnalogTimeSeries::builder();
+            for (std::int64_t f = 0; f < 10; f += 2) {
+                builder.append(TimeFrameIndex{f}, static_cast<float>(f) * 0.5f + 1.0f);
+                if ((f % 4) == 0) {
+                    builder.append(TimeFrameIndex{f}, static_cast<float>(f) * 0.5f + 2.5f);
+                }
+            }
+            dm.setData("rana_a", std::move(builder).build(primary_clock), TimeKey("time"));
+            out_slots.push_back(HostedDataSlot{.key = "rana_a", .data_type = family});
+            break;
+        }
         case DM_DataType::Media:
-        case DM_DataType::RaggedAnalog:
         case DM_DataType::Time:
         case DM_DataType::Unknown:
             break;
@@ -200,6 +212,8 @@ TwoClockHandles seedAllWorkspaceFamilies(
     for (DM_DataType const family: kSeededWorkspaceFamilies) {
         seedWorkspaceFamily(dm, family, clocks.primary_clock, rng, next_payload_serial, out_slots);
     }
+    seedWorkspaceFamily(
+            dm, DM_DataType::RaggedAnalog, clocks.primary_clock, rng, next_payload_serial, out_slots);
     return clocks;
 }
 

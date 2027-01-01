@@ -50,17 +50,30 @@ namespace {
             return std::nullopt;
         }
         std::string const preset_id = doc["preset"].get<std::string>();
-        nlohmann::json const params = doc.value("parameters", nlohmann::json::object());
+        nlohmann::json params = nlohmann::json::object();
+        if (doc.contains("parameters")) {
+            if (!doc["parameters"].is_object()) {
+                spdlog::error("TensorDesign: design preset '{}' parameters must be a JSON object", preset_id);
+                return std::nullopt;
+            }
+            params = doc["parameters"];
+        }
         auto const reg = createBuiltInDesignPresetRegistry();
         auto spec_opt = reg.expandJsonToDesignSpec(preset_id, params);
         if (!spec_opt.has_value()) {
             spdlog::error("TensorDesign: failed to expand design preset '{}'", preset_id);
             return std::nullopt;
         }
-        if (doc.contains("tensor_key") && doc["tensor_key"].is_string()) {
+        if (doc.contains("tensor_key")) {
+            if (!doc["tensor_key"].is_string()) {
+                return std::nullopt;
+            }
             spec_opt->tensor_key = doc["tensor_key"].get<std::string>();
         }
-        if (doc.contains("output_time_key") && doc["output_time_key"].is_string()) {
+        if (doc.contains("output_time_key")) {
+            if (!doc["output_time_key"].is_string()) {
+                return std::nullopt;
+            }
             spec_opt->output_time_key = doc["output_time_key"].get<std::string>();
         }
         nlohmann::json out = nlohmann::json::parse(
@@ -82,8 +95,26 @@ namespace {
                 return std::nullopt;
             }
             std::string const preset_id = col["preset"].get<std::string>();
-            std::string const mod_id = col.value("row_modifier", std::string{});
-            nlohmann::json const params = col.value("parameters", nlohmann::json::object());
+            std::string mod_id;
+            if (col.contains("row_modifier")) {
+                if (!col["row_modifier"].is_string()) {
+                    spdlog::error(
+                            "TensorDesign: column preset '{}' row_modifier must be a string",
+                            preset_id);
+                    return std::nullopt;
+                }
+                mod_id = col["row_modifier"].get<std::string>();
+            }
+            nlohmann::json params = nlohmann::json::object();
+            if (col.contains("parameters")) {
+                if (!col["parameters"].is_object()) {
+                    spdlog::error(
+                            "TensorDesign: column preset '{}' parameters must be a JSON object",
+                            preset_id);
+                    return std::nullopt;
+                }
+                params = col["parameters"];
+            }
             auto cols = expandPresetJsonToColumnSpecs(preset_id, params, mod_id);
             if (!cols.has_value()) {
                 spdlog::error("TensorDesign: failed to expand column preset '{}'", preset_id);

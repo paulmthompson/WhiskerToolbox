@@ -5,6 +5,7 @@
 
 #include "TensorDesign/ColumnRecipePresetRegistry.hpp"
 #include "TensorDesign/Presets/BuiltInPresets.hpp"
+#include "TensorDesign/TensorDesignBuilder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
@@ -220,4 +221,34 @@ TEST_CASE("ColumnRecipePresetRegistry rejects duplicate preset ids and exposes b
     REQUIRE(expanded_json.size() == 1U);
     CHECK(expanded_json[0].name == "mean_lfp");
     CHECK(expanded_json[0].source_key == "lfp");
+}
+
+TEST_CASE("Column preset JSON parsing rejects mismatched field types without throwing",
+          "[TensorDesign][presets]") {
+    using Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson;
+    using Neuralyzer::TensorDesign::parseColumnRecipePresetArgs;
+
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"window_start", "bad"}}).has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"window_end", true}}).has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"pre", "5"}}).has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"post", 1.5}}).has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"post", true}}).has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(
+                        nlohmann::json{{"pre", std::numeric_limits<std::uint64_t>::max()}})
+                        .has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"output_name", 42}}).has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"name", nullptr}}).has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"source_key", nlohmann::json::array()}})
+                        .has_value());
+    CHECK_FALSE(parseColumnRecipePresetArgs(nlohmann::json{{"name_prefix", 0}}).has_value());
+
+    CHECK_FALSE(parseAndExpandDesignSpecJson(
+                        R"({"row_source":{"kind":"DataContainer","data_key":"iv"},"columns":[{"preset":"trial_relative_event_count","row_modifier":"bind_interval_start","parameters":{"source_key":"ev","window_start":"bad"}}]})")
+                        .has_value());
+    CHECK_FALSE(parseAndExpandDesignSpecJson(
+                        R"({"row_source":{"kind":"DataContainer","data_key":"iv"},"columns":[{"preset":"event_count","row_modifier":123,"parameters":{"source_key":"ev"}}]})")
+                        .has_value());
+    CHECK_FALSE(parseAndExpandDesignSpecJson(
+                        R"({"row_source":{"kind":"DataContainer","data_key":"iv"},"columns":[{"preset":"event_count","parameters":"not_an_object"}]})")
+                        .has_value());
 }

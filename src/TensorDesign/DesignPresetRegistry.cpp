@@ -10,6 +10,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -211,12 +213,50 @@ std::optional<DesignPresetArgs> parseDesignPresetArgs(nlohmann::json const & par
     }
 
     DesignPresetArgs args;
-    args.row_source_key = parameters.value("row_source_key", parameters.value("row_source", std::string{}));
-    args.curvature_source_key = parameters.value("curvature_source_key", std::string{});
-    args.spike_source_key = parameters.value("spike_source_key", std::string{});
-    args.angle_source_key = parameters.value("angle_source_key", std::string{});
-    args.onset_pre = parameters.value("onset_pre", int64_t{0});
-    args.onset_post = parameters.value("onset_post", int64_t{0});
+    auto read_string = [&](char const * const key, std::string & out) -> bool {
+        if (!parameters.contains(key)) {
+            return true;
+        }
+        if (!parameters[key].is_string()) {
+            return false;
+        }
+        out = parameters[key].get<std::string>();
+        return true;
+    };
+    auto read_int64 = [&](char const * const key, std::int64_t & out) -> bool {
+        if (!parameters.contains(key)) {
+            return true;
+        }
+        auto const & val = parameters[key];
+        if (val.is_number_unsigned()) {
+            auto const u = val.get<std::uint64_t>();
+            if (u > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+                return false;
+            }
+            out = static_cast<std::int64_t>(u);
+            return true;
+        }
+        if (val.is_number_integer()) {
+            out = val.get<std::int64_t>();
+            return true;
+        }
+        return false;
+    };
+
+    if (parameters.contains("row_source_key")) {
+        if (!read_string("row_source_key", args.row_source_key)) {
+            return std::nullopt;
+        }
+    } else if (!read_string("row_source", args.row_source_key)) {
+        return std::nullopt;
+    }
+    if (!read_string("curvature_source_key", args.curvature_source_key) ||
+        !read_string("spike_source_key", args.spike_source_key) ||
+        !read_string("angle_source_key", args.angle_source_key) ||
+        !read_int64("onset_pre", args.onset_pre) ||
+        !read_int64("onset_post", args.onset_post)) {
+        return std::nullopt;
+    }
 
     if (parameters.contains("keypoint_source_keys")) {
         if (!parameters["keypoint_source_keys"].is_array()) {

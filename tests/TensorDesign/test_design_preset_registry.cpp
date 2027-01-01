@@ -5,6 +5,7 @@
 
 #include "TensorDesign/ColumnRecipePresetRegistry.hpp"
 #include "TensorDesign/DesignPresetRegistry.hpp"
+#include "TensorDesign/TensorDesignBuilder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
@@ -106,5 +107,24 @@ TEST_CASE("DesignPresetRegistry and column presets lower directly to DesignSpec 
                         "raster_events_relative",
                         ColumnRecipePresetArgs{.output_name = "r", .source_key = "spikes"},
                         "bind_interval_start")
+                        .has_value());
+}
+
+TEST_CASE("Design preset JSON parsing rejects mismatched field types without throwing",
+          "[TensorDesign][design-presets]") {
+    using Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson;
+    using Neuralyzer::TensorDesign::parseDesignPresetArgs;
+
+    CHECK_FALSE(parseDesignPresetArgs(nlohmann::json{{"row_source_key", 123}}).has_value());
+    CHECK_FALSE(parseDesignPresetArgs(nlohmann::json{{"row_source", false}}).has_value());
+    CHECK_FALSE(parseDesignPresetArgs(nlohmann::json{{"curvature_source_key", nullptr}}).has_value());
+    CHECK_FALSE(parseDesignPresetArgs(nlohmann::json{{"onset_pre", "10"}}).has_value());
+    CHECK_FALSE(parseDesignPresetArgs(nlohmann::json{{"onset_post", 2.5}}).has_value());
+    CHECK_FALSE(parseDesignPresetArgs(nlohmann::json{{"onset_post", true}}).has_value());
+    CHECK_FALSE(parseAndExpandDesignSpecJson(
+                        R"({"preset":"whisker_contact_feature_table","parameters":"not_an_object"})")
+                        .has_value());
+    CHECK_FALSE(parseAndExpandDesignSpecJson(
+                        R"({"preset":"whisker_contact_feature_table","tensor_key":99,"parameters":{"row_source_key":"c","curvature_source_key":"k","spike_source_key":"s","angle_source_key":"a"}})")
                         .has_value());
 }

@@ -90,6 +90,16 @@ void verifyZeroNoiseSummaries(
             return;
         }
 
+        if (bounds->nominal.size() != n_rows || bounds->lower.size() != n_rows ||
+            bounds->upper.size() != n_rows || se->size() != n_rows ||
+            (bias.has_value() && bias->size() != n_rows)) {
+            recordViolation(
+                    report,
+                    std::string{"[Law U1] Summary vector length mismatch against n_rows="} +
+                            std::to_string(n_rows) + " on " + strategy_label);
+            return;
+        }
+
         for (std::size_t r = 0U; r < n_rows; ++r) {
             float const nom = bounds->nominal[r];
             bool const bounds_match =
@@ -105,15 +115,16 @@ void verifyZeroNoiseSummaries(
                 recordViolation(report, oss.str());
                 return;
             }
-            if (std::isfinite(nom) && std::isfinite((*se)[r]) && std::abs((*se)[r]) > 1e-5f) {
+            if (std::isfinite(nom) && (!std::isfinite((*se)[r]) || std::abs((*se)[r]) > 1e-5f)) {
                 std::ostringstream oss;
                 oss << "[Law U1] " << strategy_label << " row=" << r << " col=" << c
                     << " zero-noise SE=" << (*se)[r] << " != 0";
                 recordViolation(report, oss.str());
                 return;
             }
-            if (bias.has_value() && std::isfinite(nom) && std::isfinite((*bias)[r]) &&
-                std::abs((*bias)[r]) > 1e-5f * std::max(1.0f, std::abs(nom))) {
+            if (bias.has_value() && std::isfinite(nom) &&
+                (!std::isfinite((*bias)[r]) ||
+                 std::abs((*bias)[r]) > 1e-5f * std::max(1.0f, std::abs(nom)))) {
                 std::ostringstream oss;
                 oss << "[Law U1] " << strategy_label << " row=" << r << " col=" << c
                     << " zero-noise bias=" << (*bias)[r] << " != 0";
@@ -168,6 +179,16 @@ void verifyZeroNoiseSummaries(
 }
 
 }// namespace
+
+UncertaintyOracleReport auditZeroNoiseUncertaintySummaries(
+        Diagnostics::PropagatedUncertainty const & unc,
+        bool const expect_bias_available,
+        char const * strategy_label) {
+    UncertaintyOracleReport report;
+    verifyZeroNoiseSummaries(unc, expect_bias_available, strategy_label, report);
+    ++report.law_u1_zero_noise_checks;
+    return report;
+}
 
 std::string UncertaintyOracleReport::formatReport() const {
     std::ostringstream oss;
@@ -319,10 +340,16 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
                     "[Law U2] Baseline propagateMonteCarlo failed: " + mc_base.error());
             return report;
         }
-        std::uint64_t const mc_nom_0 =
-                digestTensorPtr(Diagnostics::nominalTensor(mc_base->uncertainty));
-        std::uint64_t const mc_cube_0 =
-                digestTensorPtr(Diagnostics::rawCubeTensor(mc_base->uncertainty));
+        auto const mc_nom_ptr_0 = Diagnostics::nominalTensor(mc_base->uncertainty);
+        auto const mc_cube_ptr_0 = Diagnostics::rawCubeTensor(mc_base->uncertainty);
+        if (!Diagnostics::isValid(mc_base->uncertainty) || !mc_nom_ptr_0 || !mc_cube_ptr_0) {
+            recordViolation(
+                    report,
+                    "[Law U2] Baseline MonteCarlo produced invalid or null uncertainty tensors");
+            return report;
+        }
+        std::uint64_t const mc_nom_0 = digestTensorPtr(mc_nom_ptr_0);
+        std::uint64_t const mc_cube_0 = digestTensorPtr(mc_cube_ptr_0);
 
         std::uint64_t delta_nom_0 = 0ULL;
         std::uint64_t delta_cube_0 = 0ULL;
@@ -334,8 +361,17 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
                         "[Law U2] Baseline propagateDeltaInterval failed: " + delta_base.error());
                 return report;
             }
-            delta_nom_0 = digestTensorPtr(Diagnostics::nominalTensor(delta_base->uncertainty));
-            delta_cube_0 = digestTensorPtr(Diagnostics::rawCubeTensor(delta_base->uncertainty));
+            auto const delta_nom_ptr_0 = Diagnostics::nominalTensor(delta_base->uncertainty);
+            auto const delta_cube_ptr_0 = Diagnostics::rawCubeTensor(delta_base->uncertainty);
+            if (!Diagnostics::isValid(delta_base->uncertainty) || !delta_nom_ptr_0 ||
+                !delta_cube_ptr_0) {
+                recordViolation(
+                        report,
+                        "[Law U2] Baseline DeltaInterval produced invalid or null uncertainty tensors");
+                return report;
+            }
+            delta_nom_0 = digestTensorPtr(delta_nom_ptr_0);
+            delta_cube_0 = digestTensorPtr(delta_cube_ptr_0);
         }
 
         auto const named_nodes =
@@ -349,6 +385,29 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
             bystander_clock = TimeKey("time");
         }
 
+        struct LawU2RestoreGuard {
+            DataManager & dm_ref;
+            EntityRegistry * reg_ptr = nullptr;
+            std::string const & bystander;
+            std::vector<std::pair<EntityId, std::string>> & names;
+            bool created_bystander = false;
+
+            ~LawU2RestoreGuard() {
+                commands::CommandGuard const restore_guard;
+                if (created_bystander && dm_ref.hasData(bystander)) {
+                    (void) dm_ref.deleteData(bystander);
+                }
+                for (auto const & [cid, orig_name]: std::views::reverse(names)) {
+                    (void) reg_ptr->renameContainer(cid, orig_name);
+                }
+            }
+        } restore_guard{
+                .dm_ref = dm,
+                .reg_ptr = reg,
+                .bystander = bystander_key,
+                .names = saved_names,
+                .created_bystander = false};
+
         {
             commands::CommandGuard const mutation_guard;
             for (EntityId const cid: named_nodes) {
@@ -360,11 +419,19 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
                     }
                 }
             }
-            if (dm.getTime(bystander_clock) != nullptr && !dm.hasData(bystander_key)) {
+            if (options.check_law_u2_bystander_mutation &&
+                dm.getTime(bystander_clock) != nullptr && !dm.hasData(bystander_key)) {
                 auto bystander = std::make_shared<AnalogTimeSeries>(
                         std::vector<float>{42.0f, -17.5f, 99.25f}, std::size_t{3U});
                 dm.setData(bystander_key, bystander, bystander_clock);
+                restore_guard.created_bystander = true;
             }
+        }
+
+        if (!named_nodes.empty() && saved_names.empty()) {
+            recordViolation(
+                    report,
+                    "[Law U2] Failed to rename any subgraph container; rename invariance not exercised");
         }
 
         auto const mc_after = Diagnostics::propagateMonteCarlo(dm, u2_mc);
@@ -373,14 +440,20 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
                     report,
                     "[Law U2] Post-rename propagateMonteCarlo failed: " + mc_after.error());
         } else {
-            std::uint64_t const mc_nom_1 =
-                    digestTensorPtr(Diagnostics::nominalTensor(mc_after->uncertainty));
-            std::uint64_t const mc_cube_1 =
-                    digestTensorPtr(Diagnostics::rawCubeTensor(mc_after->uncertainty));
-            if (mc_nom_1 != mc_nom_0 || mc_cube_1 != mc_cube_0) {
+            auto const mc_nom_ptr_1 = Diagnostics::nominalTensor(mc_after->uncertainty);
+            auto const mc_cube_ptr_1 = Diagnostics::rawCubeTensor(mc_after->uncertainty);
+            if (!Diagnostics::isValid(mc_after->uncertainty) || !mc_nom_ptr_1 || !mc_cube_ptr_1) {
                 recordViolation(
                         report,
-                        "[Law U2] RenameData / bystander mutation altered MonteCarlo draw cube");
+                        "[Law U2] Post-rename MonteCarlo produced invalid or null uncertainty tensors");
+            } else {
+                std::uint64_t const mc_nom_1 = digestTensorPtr(mc_nom_ptr_1);
+                std::uint64_t const mc_cube_1 = digestTensorPtr(mc_cube_ptr_1);
+                if (mc_nom_1 != mc_nom_0 || mc_cube_1 != mc_cube_0) {
+                    recordViolation(
+                            report,
+                            "[Law U2] RenameData / bystander mutation altered MonteCarlo draw cube");
+                }
             }
         }
 
@@ -392,25 +465,22 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
                         "[Law U2] Post-rename propagateDeltaInterval failed: " +
                                 delta_after.error());
             } else {
-                std::uint64_t const delta_nom_1 =
-                        digestTensorPtr(Diagnostics::nominalTensor(delta_after->uncertainty));
-                std::uint64_t const delta_cube_1 =
-                        digestTensorPtr(Diagnostics::rawCubeTensor(delta_after->uncertainty));
-                if (delta_nom_1 != delta_nom_0 || delta_cube_1 != delta_cube_0) {
+                auto const delta_nom_ptr_1 = Diagnostics::nominalTensor(delta_after->uncertainty);
+                auto const delta_cube_ptr_1 = Diagnostics::rawCubeTensor(delta_after->uncertainty);
+                if (!Diagnostics::isValid(delta_after->uncertainty) || !delta_nom_ptr_1 ||
+                    !delta_cube_ptr_1) {
                     recordViolation(
                             report,
-                            "[Law U2] RenameData / bystander mutation altered DeltaInterval bounds cube");
+                            "[Law U2] Post-rename DeltaInterval produced invalid or null uncertainty tensors");
+                } else {
+                    std::uint64_t const delta_nom_1 = digestTensorPtr(delta_nom_ptr_1);
+                    std::uint64_t const delta_cube_1 = digestTensorPtr(delta_cube_ptr_1);
+                    if (delta_nom_1 != delta_nom_0 || delta_cube_1 != delta_cube_0) {
+                        recordViolation(
+                                report,
+                                "[Law U2] RenameData / bystander mutation altered DeltaInterval bounds cube");
+                    }
                 }
-            }
-        }
-
-        {
-            commands::CommandGuard const restore_guard;
-            if (dm.hasData(bystander_key)) {
-                (void) dm.deleteData(bystander_key);
-            }
-            for (auto const & [cid, orig_name]: std::views::reverse(saved_names)) {
-                (void) reg->renameContainer(cid, orig_name);
             }
         }
 
@@ -490,6 +560,7 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
 
             std::size_t const n_cols = Diagnostics::numFeatures(mc_res->uncertainty);
             std::size_t const n_rows = Diagnostics::numRows(mc_res->uncertainty);
+            std::size_t finite_rows_compared = 0U;
             for (std::size_t c = 0U; c < n_cols; ++c) {
                 auto const se_mc = Diagnostics::extractStandardError(mc_res->uncertainty, c);
                 auto const se_delta = Diagnostics::extractStandardError(delta_res->uncertainty, c);
@@ -499,12 +570,27 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
                             "[Law U3] extractStandardError returned nullopt during convergence check");
                     break;
                 }
+                if (se_mc->size() != n_rows || se_delta->size() != n_rows) {
+                    recordViolation(
+                            report,
+                            "[Law U3] extractStandardError length mismatch during convergence check");
+                    break;
+                }
                 for (std::size_t r = 0U; r < n_rows; ++r) {
                     float const m = (*se_mc)[r];
                     float const d = (*se_delta)[r];
-                    if (!std::isfinite(m) || !std::isfinite(d)) {
+                    if (std::isfinite(m) != std::isfinite(d)) {
+                        std::ostringstream oss;
+                        oss << "[Law U3] " << sp.label << " row=" << r << " col=" << c
+                            << " finite/non-finite SE mismatch (SE_mc=" << m
+                            << " vs SE_delta=" << d << ")";
+                        recordViolation(report, oss.str());
+                        break;
+                    }
+                    if (!std::isfinite(m)) {
                         continue;
                     }
+                    ++finite_rows_compared;
                     double const abs_err =
                             std::abs(static_cast<double>(m) - static_cast<double>(d));
                     double const tol =
@@ -521,7 +607,9 @@ UncertaintyOracleReport verifySubgraphUncertaintyLaws(
                     }
                 }
             }
-            ++report.law_u3_delta_mc_convergence_checks;
+            if (finite_rows_compared > 0U) {
+                ++report.law_u3_delta_mc_convergence_checks;
+            }
         }
     }
 

@@ -240,7 +240,8 @@ std::string MethodFuzzRunReport::formatFailure() const {
         return "MethodFuzzRunReport: OK";
     }
     if (!unique_failures.empty()) {
-        return TestStochastic::formatDeduplicatedFailures(unique_failures, 77U, "methods");
+        return TestStochastic::formatDeduplicatedFailures(
+                unique_failures, listAllDataObjectMethods().size(), "methods");
     }
     std::ostringstream oss;
     oss << "ShadowOracle v2 Method-Table Fuzzer FAILED at seed=" << failing_seed
@@ -532,39 +533,6 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
             cow_pool.clear();
             time_tracker.reset();
 
-            auto const & all_families = TestStochastic::kSeededWorkspaceFamilies;
-            DM_DataType const fam_a =
-                    kDiscreteFamilies[static_cast<std::size_t>(seed % kDiscreteFamilies.size())];
-            std::size_t fam_a_idx = 0U;
-            for (std::size_t fi = 0; fi < all_families.size(); ++fi) {
-                if (all_families[fi] == fam_a) {
-                    fam_a_idx = fi;
-                    break;
-                }
-            }
-            std::size_t const offset =
-                    1U + TestStochastic::randomIndex(init_rng, all_families.size() - 1U);
-            DM_DataType const fam_b = all_families[(fam_a_idx + offset) % all_families.size()];
-            TestStochastic::seedWorkspaceFamily(
-                    *session.dm,
-                    fam_a,
-                    session.primary_clock,
-                    init_rng,
-                    session.next_payload_serial,
-                    active_targets);
-            TestStochastic::seedWorkspaceFamily(
-                    *session.dm,
-                    fam_b,
-                    session.primary_clock,
-                    init_rng,
-                    session.next_payload_serial,
-                    active_targets);
-            finalizeSessionSnapshotAndGroups(session);
-
-            if (config.enable_multi_clock_time_entities) {
-                time_tracker.seedSessionTimeEntities(session, aux_rng);
-            }
-
             std::mt19937_64 step_rng(seed);
             std::vector<std::size_t> const global_active =
                     TestStochastic::selectSwarmVerbIndices(
@@ -579,6 +547,78 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
                     auto const & item = flat_catalog[g_idx];
                     per_family_active[item.family_idx].push_back(item.local_idx);
                 }
+            }
+
+            auto const & all_families = TestStochastic::kSeededWorkspaceFamilies;
+            DM_DataType fam_a = DM_DataType::Points;
+            DM_DataType fam_b = DM_DataType::Line;
+            if (is_swarm_seed) {
+                // Only seed families that actually drew >= 1 active method in the Swarm subset,
+                // so executeRandomStepOnTargets never falls back to the unrestricted method table.
+                std::vector<DM_DataType> active_discrete;
+                std::vector<DM_DataType> active_all;
+                active_discrete.reserve(kDiscreteFamilies.size());
+                active_all.reserve(all_families.size());
+                for (std::size_t fi = 0U; fi < all_families.size(); ++fi) {
+                    if (!per_family_active[fi].empty()) {
+                        active_all.push_back(all_families[fi]);
+                        if (std::ranges::find(kDiscreteFamilies, all_families[fi]) !=
+                            kDiscreteFamilies.end()) {
+                            active_discrete.push_back(all_families[fi]);
+                        }
+                    }
+                }
+                if (!active_discrete.empty()) {
+                    fam_a = active_discrete[static_cast<std::size_t>(seed % active_discrete.size())];
+                } else if (!active_all.empty()) {
+                    fam_a = active_all[static_cast<std::size_t>(seed % active_all.size())];
+                }
+                std::vector<DM_DataType> second_pool;
+                second_pool.reserve(active_all.size());
+                for (DM_DataType const cand: active_all) {
+                    if (cand != fam_a) {
+                        second_pool.push_back(cand);
+                    }
+                }
+                fam_b = !second_pool.empty()
+                                ? second_pool[TestStochastic::randomIndex(
+                                          init_rng, second_pool.size())]
+                                : fam_a;
+            } else {
+                fam_a = kDiscreteFamilies[static_cast<std::size_t>(
+                        seed % kDiscreteFamilies.size())];
+                std::size_t fam_a_idx = 0U;
+                for (std::size_t fi = 0U; fi < all_families.size(); ++fi) {
+                    if (all_families[fi] == fam_a) {
+                        fam_a_idx = fi;
+                        break;
+                    }
+                }
+                std::size_t const offset =
+                        1U + TestStochastic::randomIndex(init_rng, all_families.size() - 1U);
+                fam_b = all_families[(fam_a_idx + offset) % all_families.size()];
+            }
+
+            TestStochastic::seedWorkspaceFamily(
+                    *session.dm,
+                    fam_a,
+                    session.primary_clock,
+                    init_rng,
+                    session.next_payload_serial,
+                    active_targets);
+            if (fam_b != fam_a) {
+                TestStochastic::seedWorkspaceFamily(
+                        *session.dm,
+                        fam_b,
+                        session.primary_clock,
+                        init_rng,
+                        session.next_payload_serial,
+                        active_targets);
+            }
+            finalizeSessionSnapshotAndGroups(session);
+
+            if (config.enable_multi_clock_time_entities) {
+                time_tracker.seedSessionTimeEntities(session, aux_rng);
             }
             auto build_swarm_methods_for_failure = [&]() {
                 std::vector<std::string> names;

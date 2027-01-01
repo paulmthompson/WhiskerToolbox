@@ -213,6 +213,7 @@ namespace {
                     {"data_key",
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::TargetDataKey,
+                             .related_field = "overwrite",
                              .target_must_not_exist = true}},
                     {"time_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingTimeKey}}}});
 
@@ -236,17 +237,19 @@ namespace {
                     {"destination_key",
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::TargetDataKey,
+                             .related_field = "overwrite",
                              .target_must_not_exist = true}}}});
 
     cat.registerCommand(CommandFuzzSpec{
             .command_name = "CopyByEntityIds",
             .contract_spec =
                     CommandContractSpec{
-                            .contract = IdentityContract::CoalesceOrBranch,
-                            .undo_contract = IdentityContract::CoalesceOrBranch,
+                            .contract = IdentityContract::PureMint,
+                            .undo_contract = IdentityContract::MonotonicTombstone,
                             .scope_kind = ContractScopeKind::CopyPair,
                             .primary_key_field = "destination_key",
-                            .secondary_key_field = "source_key"},
+                            .secondary_key_field = "source_key",
+                            .allow_primary_container_removal = false},
             .field_bindings = {
                     {"source_key",
                      FuzzFieldBinding{
@@ -388,10 +391,11 @@ namespace {
             .command_name = "SetDigitalEventAtTime",
             .contract_spec =
                     CommandContractSpec{
-                            .contract = IdentityContract::CoalesceOrBranch,
-                            .undo_contract = IdentityContract::CoalesceOrBranch,
+                            .contract = IdentityContract::PureMint,
+                            .undo_contract = IdentityContract::MonotonicTombstone,
                             .scope_kind = ContractScopeKind::SingleContainer,
-                            .primary_key_field = "data_key"},
+                            .primary_key_field = "data_key",
+                            .allow_primary_container_removal = false},
             .field_bindings = {
                     {"data_key",
                      FuzzFieldBinding{
@@ -533,7 +537,8 @@ namespace {
                              .role = FuzzFieldRole::ExistingDataKey,
                              .allowed_data_types = {
                                      DM_DataType::DigitalInterval,
-                                     DM_DataType::DigitalEvent}}}}});
+                                     DM_DataType::DigitalEvent}}},
+                    {"source_type", FuzzFieldBinding{.role = FuzzFieldRole::DataTypeIdentifier, .related_field = "source_series_key"}}}});
 
     cat.registerCommand(CommandFuzzSpec{
             .command_name = "CreateMaxValueTimeFrame",

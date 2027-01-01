@@ -534,6 +534,7 @@ void runFuzzSeed(
             ++out.failed_counts[cmd_idx];
             if (fuzz_spec.contract_spec.kind == CommandContractKind::CompositeMetaCommand) {
                 undo_stack.clear();
+                contract_guard.clearPendingUndos();
             }
         } else {
             ++out.succeeded_exec_count;
@@ -619,9 +620,11 @@ void runFuzzSeed(
             } else if (fuzz_spec.contract_spec.kind == CommandContractKind::CompositeMetaCommand) {
                 if (!seq_res.result.affected_keys.empty()) {
                     undo_stack.clear();
+                    contract_guard.clearPendingUndos();
                 }
             } else if (fuzz_spec.contract_spec.scope_kind != ContractScopeKind::ReadOnly) {
                 undo_stack.clear();
+                contract_guard.clearPendingUndos();
             }
         }
     }
@@ -835,6 +838,31 @@ ResolvedCommandContract resolveCommandContract(
             out.undo_contract = *spec.undo_contract_if_primary_missing;
         } else if (primary_exists && spec.undo_contract_if_primary_exists.has_value()) {
             out.undo_contract = *spec.undo_contract_if_primary_exists;
+        }
+
+        // Refine per-container / per-flag contracts that are stricter than CoalesceOrBranch:
+        // - CopyByEntityIds is PureMint/MonotonicTombstone on Points/Line/Mask/DigitalEvent,
+        //   and only CoalesceOrBranch on DigitalInterval (Disjoint coalescing/absorption).
+        // - SetDigitalEventAtTime is PureMint/MonotonicTombstone for present=true and
+        //   MonotonicTombstone/PureMint for present=false.
+        if (info.name == "CopyByEntityIds") {
+            auto const it_dst = before.containers_by_key.find(primary_val);
+            if (it_dst != before.containers_by_key.end() &&
+                it_dst->second.data_type == DM_DataType::DigitalInterval) {
+                out.exec_contract = IdentityContract::CoalesceOrBranch;
+                out.undo_contract = IdentityContract::CoalesceOrBranch;
+            }
+        } else if (info.name == "SetDigitalEventAtTime" && obj != nullptr) {
+            bool present = true;
+            if (auto const res = obj->get("present"); res.has_value()) {
+                if (auto const * b = std::get_if<bool>(&res->get()); b != nullptr) {
+                    present = *b;
+                }
+            }
+            if (!present) {
+                out.exec_contract = IdentityContract::MonotonicTombstone;
+                out.undo_contract = IdentityContract::PureMint;
+            }
         }
     }
 

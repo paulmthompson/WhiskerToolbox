@@ -132,13 +132,17 @@ struct SynthesizedScratchPipeline {
  * @brief Synthesize a JSON parameter string for `BuildTensorDesign` across `design_json_path`,
  *        `inline_design`, and `inline_design_json` payloads (reusing `TensorDesignFuzzFixtures`
  *        plus controlled negative failure-atomicity draws).
+ *
+ * @param allowed_row_kind_mask Bitmask restricting positive row-source kinds for Swarm Testing:
+ *        bit 0 = `DataContainer`, bit 1 = `TimeFrame`, bit 2 = `EntityGroup` (`0x07` = all).
  */
 [[nodiscard]] std::string synthesizeBuildTensorDesignCommandJson(
         DataManager & dm,
         TestStochastic::ScratchArtifactPool & scratch_pool,
         std::mt19937_64 & rng,
         std::uint64_t & next_symbol_serial,
-        double negative_fault_probability);
+        double negative_fault_probability,
+        std::uint8_t allowed_row_kind_mask = 0x07U);
 
 /**
  * @brief Synthesize a JSON parameter string for `PropagateUncertainty` discovering live derived

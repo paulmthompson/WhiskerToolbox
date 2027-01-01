@@ -24,6 +24,7 @@
 #ifndef NEURALYZER_TESTS_ENTITY_ORACLE_V2_METAMORPHIC_UNCERTAINTY_VERIFIER_HPP
 #define NEURALYZER_TESTS_ENTITY_ORACLE_V2_METAMORPHIC_UNCERTAINTY_VERIFIER_HPP
 
+#include "Diagnostics/Contracts/PropagatedUncertainty.hpp"
 #include "Entity/EntityTypes.hpp"
 
 #include <cstddef>
@@ -57,6 +58,10 @@ struct UncertaintyLawCheckOptions {
 
     /// Enable Law U3 smooth-Jacobian convergence check when `!dag.hasTemporalOrGlobalCoupling()`.
     bool check_law_u3_convergence = true;
+
+    /// Mutate an unreached bystander container during Law U2 (allocates one temporary EntitySlot).
+    /// Set to `false` when callers require a strictly slot-neutral EntityRegistry audit.
+    bool check_law_u2_bystander_mutation = true;
 };
 
 /**
@@ -90,6 +95,15 @@ struct UncertaintyOracleReport {
         std::span<EntityId const> root_container_ids,
         std::mt19937_64 & rng,
         UncertaintyLawCheckOptions const & options = {});
+
+/**
+ * @brief Audit Law U1 zero-noise summary invariants (bounds == nominal, finite zero SE & bias)
+ *        directly on an already-constructed `PropagatedUncertainty` payload.
+ */
+[[nodiscard]] UncertaintyOracleReport auditZeroNoiseUncertaintySummaries(
+        Diagnostics::PropagatedUncertainty const & unc,
+        bool expect_bias_available,
+        char const * strategy_label);
 
 }// namespace Neuralyzer::Entity::OracleV2
 

@@ -448,3 +448,47 @@ TEST_CASE("ShadowOracle - Randomized multi-seed BuildTensorDesign + TransformsV2
 
     CHECK(verified_subgraphs >= 8U);
 }
+
+TEST_CASE("ShadowOracle Uncertainty - Law U1 rejects NaN standard error when nominal is finite",
+          "[Entity][ShadowOracle][Uncertainty][Metamorphic]") {
+    using Neuralyzer::Diagnostics::EnsembleTensor;
+    using Neuralyzer::Diagnostics::PropagatedUncertainty;
+    using Neuralyzer::Entity::OracleV2::auditZeroNoiseUncertaintySummaries;
+
+    // K = 1 draw matches nominal exactly for bounds, while sample standard error is NaN (0 / (K - 1)).
+    // Law U1 must reject non-finite SE on finite nominal rows rather than vacuously passing.
+    auto nominal = std::make_shared<TensorData>(
+            TensorData::createOrdinal2D(std::vector<float>{2.0f, 3.0f}, 2U, 1U, {"f0"}));
+    auto draws_1 = std::make_shared<TensorData>(TensorData::createND(
+            std::vector<float>{2.0f, 3.0f},
+            std::vector<AxisDescriptor>{
+                    AxisDescriptor{.name = "draw", .size = 1U},
+                    AxisDescriptor{.name = "row", .size = 2U},
+                    AxisDescriptor{.name = "feature", .size = 1U}}));
+    PropagatedUncertainty const nan_se_unc{EnsembleTensor{
+            .draws = draws_1,
+            .nominal = nominal,
+            .n_degenerate_draws = 0U}};
+
+    auto const bad_rep = auditZeroNoiseUncertaintySummaries(
+            nan_se_unc, /*expect_bias_available=*/true, "MonteCarlo(K=1)");
+    CHECK_FALSE(bad_rep.ok);
+    REQUIRE_FALSE(bad_rep.violations.empty());
+    CHECK(bad_rep.violations.front().find("zero-noise SE") != std::string::npos);
+
+    // K = 2 identical finite draws satisfy Law U1 cleanly.
+    auto draws_2 = std::make_shared<TensorData>(TensorData::createND(
+            std::vector<float>{2.0f, 3.0f, 2.0f, 3.0f},
+            std::vector<AxisDescriptor>{
+                    AxisDescriptor{.name = "draw", .size = 2U},
+                    AxisDescriptor{.name = "row", .size = 2U},
+                    AxisDescriptor{.name = "feature", .size = 1U}}));
+    PropagatedUncertainty const ok_unc{EnsembleTensor{
+            .draws = draws_2,
+            .nominal = nominal,
+            .n_degenerate_draws = 0U}};
+    auto const ok_rep = auditZeroNoiseUncertaintySummaries(
+            ok_unc, /*expect_bias_available=*/true, "MonteCarlo(K=2)");
+    INFO(ok_rep.formatReport());
+    CHECK(ok_rep.ok);
+}

@@ -43,6 +43,7 @@
 #include "oracle_v2/ScratchPipelineSynthesizer.hpp"
 #include "stochastic/FuzzCampaignEnv.hpp"
 #include "stochastic/FuzzRng.hpp"
+#include "stochastic/SchemaParamSynthesizer.hpp"
 #include "stochastic/ScratchArtifactPool.hpp"
 #include "stochastic/SwarmSubsetSampler.hpp"
 
@@ -59,6 +60,12 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 #if defined(__linux__)
 // Keep ASan compatible with CUDA Unified Virtual Memory (protect_shadow_gap=0)
@@ -118,9 +125,15 @@ constexpr std::array<char const *, 33> kAllRegisteredCommandNames = {
     if (ec || !std::filesystem::exists(tmp_root, ec)) {
         return found;
     }
+#if defined(_WIN32)
+    auto const pid = static_cast<std::uint64_t>(_getpid());
+#else
+    auto const pid = static_cast<std::uint64_t>(::getpid());
+#endif
+    std::string const pid_tag = "_p" + std::to_string(pid) + "_";
     for (auto const & entry: std::filesystem::directory_iterator(tmp_root, ec)) {
         std::string const fname = entry.path().filename().string();
-        if (fname.starts_with("wt_scratch_")) {
+        if (fname.starts_with("wt_scratch_") && fname.find(pid_tag) != std::string::npos) {
             found.insert(fname);
         }
     }
@@ -359,10 +372,12 @@ TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 
             CHECK(report.failed_atomic_by_command.contains(cmd_name));
         }
 
-        // All 10 statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
+        // All statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
         for (char const * undo_cmd: {
+                     "ClearIntervalRange",
                      "CloneData",
                      "CopyByEntityIds",
+                     "CreateData",
                      "CreateDerivedTimeFrame",
                      "CreateLinearTimeFrame",
                      "CreateMaxValueTimeFrame",
@@ -375,6 +390,8 @@ TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 
                      "MoveByTimeRange",
                      "RenameData",
                      "RenameTimeFrame",
+                     "SetDigitalEventAtTime",
+                     "SetImageSize",
                      "SetTimeFrame"}) {
             INFO("Checking 1000-seed Law A1 undoCommand() coverage for " << undo_cmd);
             CHECK(report.undone_by_command.contains(undo_cmd));
@@ -1452,4 +1469,161 @@ TEST_CASE("ShadowOracle - PropagateUncertainty dual 2D+3D outputs, RenameData im
     REQUIRE(commands::undoCommand(*del_draws_cmd, ctx).success);
     REQUIRE(guard.ok());
     REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
+}
+
+TEST_CASE("ShadowOracle - SchemaParamSynthesizer runtime frame vars, symmetric int bounds, & multi-hop PropagateUncertainty synthesis",
+          "[entity][oracle_v2][command_fuzzer]") {
+    using Neuralyzer::Entity::OracleV2::CommandContractGuard;
+    using Neuralyzer::Entity::OracleV2::defaultCommandFuzzCatalog;
+    using Neuralyzer::Entity::OracleV2::synthesizePropagateUncertaintyCommandJson;
+    using Neuralyzer::TestStochastic::ContractFuzzSynthesisOptions;
+    using Neuralyzer::TestStochastic::SchemaParamSynthesizer;
+
+    registerAllCommandLibraries();
+    auto const & reg = commands::CommandRegistry::instance();
+    auto const & catalog = defaultCommandFuzzCatalog();
+
+    auto dm = std::make_shared<DataManager>();
+    {
+        commands::CommandGuard const seed_guard;
+        auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50});
+        REQUIRE(dm->setTime(TimeKey("time"), tf, /*overwrite=*/true));
+        auto ana = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{1.0f, 2.0f, 4.0f, 7.0f, 11.0f, 16.0f}, std::size_t{6U});
+        dm->setData("ana_root", ana, TimeKey("time"));
+        dm->setData(
+                "iv_a",
+                std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                        {TimeFrameIndex{1}, TimeFrameIndex{3}}}),
+                TimeKey("time"));
+    }
+
+    // 1. Runtime frame variables ("${mark_frame}" / "${current_frame}") are emitted on integer FrameIndex fields
+    {
+        auto const add_iv_info = reg.commandInfo("AddInterval");
+        auto const * add_iv_spec = catalog.findCommand("AddInterval");
+        REQUIRE(add_iv_info.has_value());
+        REQUIRE(add_iv_spec != nullptr);
+        if (!add_iv_info.has_value()) {
+            return;
+        }
+
+        ContractFuzzSynthesisOptions opts;
+        opts.field_bindings = &add_iv_spec->field_bindings;
+        opts.allow_runtime_frame_variables = true;
+        opts.negative_fault_probability = 0.0;
+
+        std::mt19937_64 rng(0x1234'5678ULL);// NOLINT(cert-msc51-cpp)
+        std::uint64_t serial = 1ULL;
+        bool saw_runtime_var = false;
+        for (int i = 0; i < 64; ++i) {
+            auto const draw = SchemaParamSynthesizer::synthesizeContractFuzz(
+                    add_iv_info->parameter_schema, *dm, rng, serial, opts);
+            if (draw.params_json.find("${mark_frame}") != std::string::npos ||
+                draw.params_json.find("${current_frame}") != std::string::npos) {
+                saw_runtime_var = true;
+                break;
+            }
+        }
+        CHECK(saw_runtime_var);
+    }
+
+    // 2. Symmetric integer ranges (CreateLinearTimeFrame::start_tick in [-1000, 1000]) sample negative and positive values
+    {
+        auto const lin_info = reg.commandInfo("CreateLinearTimeFrame");
+        auto const * lin_spec = catalog.findCommand("CreateLinearTimeFrame");
+        REQUIRE(lin_info.has_value());
+        REQUIRE(lin_spec != nullptr);
+        if (!lin_info.has_value()) {
+            return;
+        }
+
+        ContractFuzzSynthesisOptions opts;
+        opts.field_bindings = &lin_spec->field_bindings;
+        opts.negative_fault_probability = 0.0;
+
+        std::mt19937_64 rng(0xABCD'EF01ULL);// NOLINT(cert-msc51-cpp)
+        std::uint64_t serial = 1ULL;
+        bool saw_negative = false;
+        bool saw_positive = false;
+        for (int i = 0; i < 64; ++i) {
+            auto const draw = SchemaParamSynthesizer::synthesizeContractFuzz(
+                    lin_info->parameter_schema, *dm, rng, serial, opts);
+            auto const parsed = rfl::json::read<rfl::Generic>(draw.params_json);
+            REQUIRE(parsed);
+            if (auto const * obj = std::get_if<rfl::Generic::Object>(&parsed->get())) {
+                if (auto const val = obj->get("start_tick"); val.has_value()) {
+                    std::visit(
+                            [&](auto const & v) {
+                                using V = std::decay_t<decltype(v)>;
+                                if constexpr (std::is_arithmetic_v<V> && !std::is_same_v<V, bool>) {
+                                    if (v < 0) {
+                                        saw_negative = true;
+                                    } else if (v > 0) {
+                                        saw_positive = true;
+                                    }
+                                }
+                            },
+                            val->get());
+                }
+            }
+        }
+        CHECK(saw_negative);
+        CHECK(saw_positive);
+    }
+
+    // 3. Multi-hop PropagateUncertainty synthesis selects true upstream leaf root ("ana_root") across a 2-hop DAG
+    {
+        CommandContractGuard guard;
+        commands::CommandContext ctx;
+        ctx.data_manager = dm;
+        ctx.observer = &guard;
+
+        std::string const hop1_json =
+                R"({"input_key":"ana_root","output_key":"ana_mid","inline_pipeline":{"steps":[{"step_id":"s0","transform_name":"AnalogDifference"}]}})";
+        REQUIRE(dispatchSingleViaSequence("RunTransformsV2Pipeline", hop1_json, ctx).result.success);
+
+        std::string const hop2_json =
+                R"({"output_key":"td_hop2","materialize":true,"inline_design_json":"{\"tensor_key\":\"td_hop2\",\"row_source\":{\"kind\":\"DataContainer\",\"data_key\":\"ana_mid\"},\"columns\":[{\"name\":\"c0\",\"source_key\":\"ana_mid\",\"pipeline\":{\"steps\":[]}}]}"})";
+        REQUIRE(dispatchSingleViaSequence("BuildTensorDesign", hop2_json, ctx).result.success);
+        REQUIRE(guard.ok());
+
+        std::mt19937_64 rng(0x5555'6666ULL);// NOLINT(cert-msc51-cpp)
+        std::uint64_t serial = 1ULL;
+        bool targeted_hop2_with_true_root = false;
+        for (int i = 0; i < 32; ++i) {
+            std::string const raw = synthesizePropagateUncertaintyCommandJson(*dm, rng, serial, 0.0);
+            if (raw.find(R"("target_key":"td_hop2")") != std::string::npos &&
+                raw.find(R"("data_key":"ana_root")") != std::string::npos) {
+                targeted_hop2_with_true_root = true;
+                break;
+            }
+        }
+        CHECK(targeted_hop2_with_true_root);
+    }
+
+    // 4. CommandContractGuard tracks live S_after EntityId across CreateData(overwrite=true) -> RenameData -> undo()
+    {
+        CommandContractGuard guard;
+        commands::CommandContext ctx;
+        ctx.data_manager = dm;
+        ctx.observer = &guard;
+
+        auto create_res = dispatchSingleViaSequence(
+                "CreateData",
+                R"({"data_key":"iv_a","data_type":"Points","time_key":"time","overwrite":true})",
+                ctx);
+        REQUIRE(create_res.result.success);
+        REQUIRE_FALSE(create_res.executed_commands.empty());
+        REQUIRE(guard.ok());
+
+        auto ren_res = dispatchSingleViaSequence(
+                "RenameData", R"({"old_key":"iv_a","new_key":"iv_a_ren"})", ctx);
+        REQUIRE(ren_res.result.success);
+        REQUIRE(guard.ok());
+
+        REQUIRE(commands::undoCommand(*create_res.executed_commands.front(), ctx).success);
+        INFO(guard.formatViolations());
+        CHECK(guard.ok());
+    }
 }

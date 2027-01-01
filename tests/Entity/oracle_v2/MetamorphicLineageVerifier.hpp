@@ -38,6 +38,7 @@ struct MetamorphicVerificationReport {
     std::size_t law_m1_checks = 0;
     std::size_t law_m2_checks = 0;
     std::size_t global_coupling_outputs = 0;
+    std::size_t counterfactual_replay_failures = 0;
     std::vector<std::string> violations{};
 
     [[nodiscard]] std::string formatReport() const;

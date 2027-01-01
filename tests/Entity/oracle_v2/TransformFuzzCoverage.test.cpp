@@ -380,6 +380,17 @@ struct PipelineVerificationFailure {
         }
     }
     if (m2_res.status != ContainerWriteStatus::Success) {
+        captureIdentitySnapshotInto(dm, after_m2);
+        auto const fail_scope =
+                ContractTargetScope::readOnly("Mode2FailedAtomic[" + label + "]");
+        auto const fail_rep = verifyLiveContractTransition(
+                dm, IdentityContract::IdentityInvariant, fail_scope, before_m2, after_m2, ledger);
+        if (!fail_rep.ok()) {
+            return PipelineVerificationFailure{
+                    .verb = label,
+                    .phase = "Mode2FailedAtomic",
+                    .report = fail_rep.formatReport()};
+        }
         return std::nullopt;
     }
 

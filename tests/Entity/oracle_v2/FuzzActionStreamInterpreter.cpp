@@ -402,6 +402,7 @@ ContractVerificationReport executeFuzzActionStream(
                 session.current_snapshot = after_snapshot;
                 if (outcome.effective_contract != IdentityContract::IdentityInvariant) {
                     undo_stack.clear();
+                    contract_guard.clearPendingUndos();
                 }
                 break;
             }
@@ -507,14 +508,17 @@ ContractVerificationReport executeFuzzActionStream(
                                CommandContractKind::CompositeMetaCommand) {
                         if (!seq_res.result.affected_keys.empty()) {
                             undo_stack.clear();
+                            contract_guard.clearPendingUndos();
                         }
                     } else if (fuzz_spec->contract_spec.scope_kind != ContractScopeKind::ReadOnly) {
                         undo_stack.clear();
+                        contract_guard.clearPendingUndos();
                     }
                 } else if (!seq_res.result.success &&
                            fuzz_spec->contract_spec.kind ==
                                    CommandContractKind::CompositeMetaCommand) {
                     undo_stack.clear();
+                    contract_guard.clearPendingUndos();
                 }
                 break;
             }
@@ -633,6 +637,7 @@ ContractVerificationReport executeFuzzActionStream(
 
                 if (seq_res.result.success) {
                     undo_stack.clear();
+                    contract_guard.clearPendingUndos();
                     EntityId const out_cid = session.dm->resolveDataKey(out_key);
                     EntityRegistry const * reg = session.dm->getEntityRegistry();
                     bool const src_is_root =

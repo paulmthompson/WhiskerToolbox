@@ -22,14 +22,14 @@ namespace {
         IdentitySnapshot const & snap,
         ContractScopeKind const scope_kind,
         std::string const & key,
-        bool const is_secondary_clock_target) {
+        bool const target_is_clock) {
     if (key.empty()) {
         return EntityId{0};
     }
     bool const is_clock =
             (scope_kind == ContractScopeKind::SingleClock ||
              scope_kind == ContractScopeKind::ClockRename ||
-             is_secondary_clock_target);
+             target_is_clock);
     if (is_clock) {
         auto const it = snap.clocks_by_key.find(key);
         return (it != snap.clocks_by_key.end()) ? it->second.clock_entity_id : EntityId{0};
@@ -214,7 +214,7 @@ void CommandContractGuard::beforeExecute(
                     _before_snapshots[slot],
                     frame.scope_kind,
                     frame.resolved.exec_scope.primary_key,
-                    false);
+                    frame.resolved.exec_scope.target_is_clock);
             if (frame.scope_kind == ContractScopeKind::ClockRebind) {
                 auto const it_c = _before_snapshots[slot].containers_by_key.find(
                         frame.resolved.exec_scope.primary_key);
@@ -274,20 +274,44 @@ void CommandContractGuard::afterExecute(
 
     captureIdentitySnapshotInto(*ctx.data_manager, _after_snapshots[slot]);
 
-    if (frame.is_composite && frame.dispatched_child) {
-        // Every inner child command was verified step-by-step at nesting_depth + 1;
-        // confirm the composite wrapper performed zero untracked side-door mutations afterward.
-        if (_has_last_leaf_after_snapshot &&
-            _after_snapshots[slot] != _last_leaf_after_snapshot) {
-            auto const leak_diff =
-                    diffIdentitySnapshots(_last_leaf_after_snapshot, _after_snapshots[slot]);
-            _recordViolation(
-                    "afterExecute(composite)",
-                    frame.command_name,
-                    frame.nesting_depth,
-                    frame.effective_params_json,
-                    "Composite command mutated DataManager outside inner executeSequence():\n" +
-                            formatSnapshotDiff(leak_diff));
+    if (frame.is_composite) {
+        if (frame.dispatched_child) {
+            // Every inner child command was verified step-by-step at nesting_depth + 1;
+            // confirm the composite wrapper performed zero untracked side-door mutations afterward.
+            if (_has_last_leaf_after_snapshot &&
+                _after_snapshots[slot] != _last_leaf_after_snapshot) {
+                auto const leak_diff =
+                        diffIdentitySnapshots(_last_leaf_after_snapshot, _after_snapshots[slot]);
+                _recordViolation(
+                        "afterExecute(composite)",
+                        frame.command_name,
+                        frame.nesting_depth,
+                        frame.effective_params_json,
+                        "Composite command mutated DataManager outside inner executeSequence():\n" +
+                                formatSnapshotDiff(leak_diff));
+            }
+        } else {
+            // Composite ran 0 children (e.g. empty ForEachKey or early failure): must leave workspace invariant
+            // without counting as a leaf execution.
+            ContractTargetScope const scope = ContractTargetScope::readOnly(
+                    result.success ? ("EmptyComposite(" + frame.command_name + ")")
+                                   : ("FailedAtomic(" + frame.command_name + ")"));
+            verifyContractTransitionInto(
+                    IdentityContract::IdentityInvariant,
+                    scope,
+                    _before_snapshots[slot],
+                    _after_snapshots[slot],
+                    *_ledger,
+                    _scratch_report);
+            if (!_scratch_report.ok()) {
+                _recordViolation(
+                        result.success ? "afterExecute(empty-composite)"
+                                       : "afterExecute(failure-atomicity)",
+                        frame.command_name,
+                        frame.nesting_depth,
+                        frame.effective_params_json,
+                        _scratch_report.formatReport());
+            }
         }
         return;
     }
@@ -327,13 +351,16 @@ void CommandContractGuard::afterExecute(
     _has_last_leaf_after_snapshot = true;
 
     if (result.success && !frame.is_composite && command.isUndoable()) {
-        EntityId primary_id = frame.pre_primary_entity_id;
+        // Prefer S_after lookup first so Mode 3 replacements (e.g. CreateData/CloneData/LoadData
+        // overwrite) latch the newly minted live EntityId instead of the tombstoned pre-ID,
+        // falling back to pre_primary_entity_id only when the container/clock was removed (DeleteData).
+        EntityId primary_id = lookupSnapshotEntityId(
+                _after_snapshots[slot],
+                frame.scope_kind,
+                frame.resolved.exec_scope.primary_key,
+                frame.resolved.exec_scope.target_is_clock);
         if (!primary_id.isValid()) {
-            primary_id = lookupSnapshotEntityId(
-                    _after_snapshots[slot],
-                    frame.scope_kind,
-                    frame.resolved.exec_scope.primary_key,
-                    false);
+            primary_id = frame.pre_primary_entity_id;
         }
         _pending_undos[&command] = PendingUndoBinding{
                 .undo_contract = frame.resolved.undo_contract,
@@ -376,6 +403,13 @@ void CommandContractGuard::beforeUndo(
                 frame.undo_contract = it->second.undo_contract;
                 frame.undo_scope = it->second.undo_scope;
                 _refreshScopeAliasesFromLiveIds(*ctx.data_manager, it->second, frame.undo_scope);
+            } else if (fuzz_spec == nullptr) {
+                _recordViolation(
+                        "beforeUndo",
+                        info.command_name,
+                        info.nesting_depth,
+                        info.effective_params_json,
+                        "Undone command is missing from CommandFuzzCatalog");
             } else if (auto const cmd_info = _registry->commandInfo(frame.command_name)) {
                 auto const resolved = resolveCommandContract(
                         *cmd_info,
@@ -384,6 +418,13 @@ void CommandContractGuard::beforeUndo(
                         *_catalog);
                 frame.undo_contract = resolved.undo_contract;
                 frame.undo_scope = resolved.undo_scope;
+            } else {
+                _recordViolation(
+                        "beforeUndo",
+                        info.command_name,
+                        info.nesting_depth,
+                        info.effective_params_json,
+                        "Undone command is missing from CommandRegistry");
             }
         }
     }
@@ -420,7 +461,7 @@ void CommandContractGuard::afterUndo(
 
     captureIdentitySnapshotInto(*ctx.data_manager, _after_snapshots[slot]);
 
-    if (frame.is_composite && frame.dispatched_child) {
+    if (frame.is_composite) {
         if (!result.success) {
             _recordViolation(
                     "afterUndo(composite)",
@@ -428,17 +469,37 @@ void CommandContractGuard::afterUndo(
                     frame.nesting_depth,
                     frame.effective_params_json,
                     "Composite undo() failed: " + result.error_message);
-        } else if (_has_last_leaf_after_snapshot &&
-                   _after_snapshots[slot] != _last_leaf_after_snapshot) {
-            auto const leak_diff =
-                    diffIdentitySnapshots(_last_leaf_after_snapshot, _after_snapshots[slot]);
-            _recordViolation(
-                    "afterUndo(composite)",
-                    frame.command_name,
-                    frame.nesting_depth,
-                    frame.effective_params_json,
-                    "Composite undo() mutated DataManager outside inner undoCommand():\n" +
-                            formatSnapshotDiff(leak_diff));
+        } else if (frame.dispatched_child) {
+            if (_has_last_leaf_after_snapshot &&
+                _after_snapshots[slot] != _last_leaf_after_snapshot) {
+                auto const leak_diff =
+                        diffIdentitySnapshots(_last_leaf_after_snapshot, _after_snapshots[slot]);
+                _recordViolation(
+                        "afterUndo(composite)",
+                        frame.command_name,
+                        frame.nesting_depth,
+                        frame.effective_params_json,
+                        "Composite undo() mutated DataManager outside inner undoCommand():\n" +
+                                formatSnapshotDiff(leak_diff));
+            }
+        } else {
+            ContractTargetScope const scope =
+                    ContractTargetScope::readOnly("EmptyCompositeUndo(" + frame.command_name + ")");
+            verifyContractTransitionInto(
+                    IdentityContract::IdentityInvariant,
+                    scope,
+                    _before_snapshots[slot],
+                    _after_snapshots[slot],
+                    *_ledger,
+                    _scratch_report);
+            if (!_scratch_report.ok()) {
+                _recordViolation(
+                        "afterUndo(empty-composite)",
+                        frame.command_name,
+                        frame.nesting_depth,
+                        frame.effective_params_json,
+                        _scratch_report.formatReport());
+            }
         }
         return;
     }

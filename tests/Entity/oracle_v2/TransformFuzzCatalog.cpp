@@ -19,30 +19,40 @@ bool TransformFuzzCatalog::hasExplicitOverride(std::string_view const transform_
 }
 
 TransformFuzzRule TransformFuzzCatalog::resolveRule(std::string_view const transform_name) const {
-    if (auto const it = _overrides.find(transform_name); it != _overrides.end()) {
-        return it->second;
-    }
-
     TransformFuzzRule rule{};
     auto const & reg = Transforms::V2::ElementRegistry::instance();
     std::string const name_str{transform_name};
+    bool found_in_registry = false;
 
     if (auto const * cmeta = reg.getContainerMetadata(name_str)) {
         rule.skip_pipeline_fuzz = cmeta->is_multi_input;
         rule.skip_metamorphic_replay = !cmeta->is_deterministic;
         rule.is_expensive = cmeta->is_expensive;
-        return rule;
-    }
-
-    if (auto const * emeta = reg.getMetadata(name_str)) {
+        found_in_registry = true;
+    } else if (auto const * emeta = reg.getMetadata(name_str)) {
         rule.skip_pipeline_fuzz = emeta->is_multi_input;
         rule.skip_metamorphic_replay = !emeta->is_deterministic;
         rule.is_expensive = emeta->is_expensive;
+        found_in_registry = true;
+    }
+
+    if (auto const it = _overrides.find(transform_name); it != _overrides.end()) {
+        if (!found_in_registry) {
+            return it->second;
+        }
+        TransformFuzzRule const & ov = it->second;
+        rule.out_of_place_contract = ov.out_of_place_contract;
+        rule.mode2_in_place_contract = ov.mode2_in_place_contract;
+        rule.skip_pipeline_fuzz = rule.skip_pipeline_fuzz || ov.skip_pipeline_fuzz;
+        rule.skip_metamorphic_replay = rule.skip_metamorphic_replay || ov.skip_metamorphic_replay;
+        rule.is_expensive = rule.is_expensive || ov.is_expensive;
         return rule;
     }
 
-    rule.skip_pipeline_fuzz = true;
-    rule.skip_metamorphic_replay = true;
+    if (!found_in_registry) {
+        rule.skip_pipeline_fuzz = true;
+        rule.skip_metamorphic_replay = true;
+    }
     return rule;
 }
 

@@ -221,6 +221,10 @@ std::optional<SynthesizedTransformPipeline> synthesizeTransformPipeline(
         }
     }
 
+    if (chosen_names.empty()) {
+        return std::nullopt;
+    }
+
     SynthesizedTransformPipeline out;
     PipelineMetadata meta;
     meta.name = "ScratchSynthesizedPipeline";
@@ -584,7 +588,8 @@ std::string synthesizeBuildTensorDesignCommandJson(
         ScratchArtifactPool & scratch_pool,
         std::mt19937_64 & rng,
         std::uint64_t & next_symbol_serial,
-        double const negative_fault_probability) {
+        double const negative_fault_probability,// NOLINT(bugprone-easily-swappable-parameters)
+        std::uint8_t const allowed_row_kind_mask) {
     using Neuralyzer::TensorDesign::CompiledTensorDesignPlan;
     using Neuralyzer::TensorDesign::DesignSpec;
     using Neuralyzer::TensorDesign::serializeDesignSpecJson;
@@ -595,6 +600,24 @@ std::string synthesizeBuildTensorDesignCommandJson(
 
     std::uniform_real_distribution<double> u01(0.0, 1.0);
     bool const inject_fault = (u01(rng) < negative_fault_probability);
+
+    // Build weighted row_kind_selector pool matching selectFuzzRowSource():
+    // modes {0, 1, 2} -> DataContainer, mode 3 -> TimeFrame, mode 4 -> EntityGroup.
+    std::uint8_t const eff_mask = (allowed_row_kind_mask & 0x07U) != 0U
+                                          ? static_cast<std::uint8_t>(allowed_row_kind_mask & 0x07U)
+                                          : std::uint8_t{0x07U};
+    std::vector<std::uint8_t> allowed_row_modes;
+    if ((eff_mask & 0x01U) != 0U) {
+        allowed_row_modes.push_back(0U);
+        allowed_row_modes.push_back(1U);
+        allowed_row_modes.push_back(2U);
+    }
+    if ((eff_mask & 0x02U) != 0U) {
+        allowed_row_modes.push_back(3U);
+    }
+    if ((eff_mask & 0x04U) != 0U) {
+        allowed_row_modes.push_back(4U);
+    }
 
     auto draw_step = [&rng]() {
         FuzzStepSpec s;
@@ -608,7 +631,8 @@ std::string synthesizeBuildTensorDesignCommandJson(
 
     auto draw_input = [&](bool const force_mismatch) {
         FuzzTensorDesignInput in;
-        in.row_kind_selector = static_cast<std::uint8_t>(rng() % 5U);
+        in.row_kind_selector =
+                allowed_row_modes[randomIndex(rng, allowed_row_modes.size())];
         in.row_source_selector = static_cast<std::uint8_t>(rng() & 0xFFU);
         in.explicit_output_time_key = (rng() % 3ULL == 0ULL);
         std::size_t const n_cols = 1U + (rng() % 3ULL);
@@ -804,7 +828,8 @@ std::string synthesizePropagateUncertaintyCommandJson(
             std::vector<VersionedEntityId> queue{
                     VersionedEntityId{.id = entry.container_id, .version = 0U}};
             std::vector<EntityId> visited{entry.container_id};
-            std::vector<EntityId> candidate_roots;
+            std::vector<EntityId> leaf_source_roots;
+            std::vector<EntityId> all_perturbable_roots;
 
             while (!queue.empty()) {
                 VersionedEntityId const cur = queue.back();
@@ -823,21 +848,38 @@ std::string synthesizePropagateUncertaintyCommandJson(
                         continue;
                     }
                     visited.push_back(src_id);
+                    bool const has_upstream_op = reg->findProducerOp(in_edge.source).has_value();
                     if (is_perturbable_live_root(src_id) && !reg->containerName(src_id).empty()) {
-                        candidate_roots.push_back(src_id);
+                        all_perturbable_roots.push_back(src_id);
+                        if (!has_upstream_op) {
+                            leaf_source_roots.push_back(src_id);
+                        }
                     }
                     queue.push_back(in_edge.source);
                 }
             }
 
-            if (candidate_roots.empty()) {
+            if (all_perturbable_roots.empty()) {
                 continue;
             }
 
-            auto const dag_res = CompiledShadowDag::compile(
-                    dm,
-                    VersionedEntityId{.id = entry.container_id, .version = 0U},
-                    candidate_roots);
+            // Prefer true upstream source roots so CompiledShadowDag exercises multi-hop subgraphs
+            // instead of halting at 1-hop perturbable intermediates; fall back if only intermediates
+            // are perturbable or replayable.
+            auto dag_res =
+                    !leaf_source_roots.empty()
+                            ? CompiledShadowDag::compile(
+                                      dm,
+                                      VersionedEntityId{.id = entry.container_id, .version = 0U},
+                                      leaf_source_roots)
+                            : std::expected<CompiledShadowDag, std::string>{
+                                      std::unexpected(std::string{"no leaf source roots"})};
+            if (!dag_res.has_value()) {
+                dag_res = CompiledShadowDag::compile(
+                        dm,
+                        VersionedEntityId{.id = entry.container_id, .version = 0U},
+                        all_perturbable_roots);
+            }
             if (!dag_res.has_value()) {
                 continue;
             }

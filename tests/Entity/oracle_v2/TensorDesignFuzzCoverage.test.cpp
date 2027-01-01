@@ -483,12 +483,23 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
         bool has_hop = !is_swarm;
         bool has_cross_clock = !is_swarm;
         bool has_faults = !is_swarm;
+        std::uint8_t row_kind_mask = is_swarm ? std::uint8_t{0x00U} : std::uint8_t{0x07U};
         if (is_swarm) {
             for (std::size_t const idx: active_idx) {
                 active_verbs.push_back(design_modes[idx]);
+                if (design_modes[idx] == "DataContainerRows") {
+                    row_kind_mask |= 0x01U;
+                } else if (design_modes[idx] == "TimeFrameRows") {
+                    row_kind_mask |= 0x02U;
+                } else if (design_modes[idx] == "EntityGroupRows") {
+                    row_kind_mask |= 0x04U;
+                }
                 has_hop = has_hop || (design_modes[idx] == "UpstreamHopDerived");
                 has_cross_clock = has_cross_clock || (design_modes[idx] == "CrossClockOffsets");
                 has_faults = has_faults || (design_modes[idx] == "NegativeFaults");
+            }
+            if (row_kind_mask == 0U) {
+                row_kind_mask = 0x07U;
             }
         }
 
@@ -519,8 +530,8 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
         double const fault_prob = has_faults ? 0.18 : 0.0;
 
         for (std::size_t d = 0U; d < designs_per_seed; ++d) {
-            std::string const raw_json =
-                    synthesizeBuildTensorDesignCommandJson(*dm, scratch, rng, serial, fault_prob);
+            std::string const raw_json = synthesizeBuildTensorDesignCommandJson(
+                    *dm, scratch, rng, serial, fault_prob, row_kind_mask);
             auto parsed = rfl::json::read<rfl::Generic>(raw_json);
             if (!parsed) {
                 record_failure(
