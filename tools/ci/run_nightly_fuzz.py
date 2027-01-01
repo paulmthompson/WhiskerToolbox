@@ -2,7 +2,7 @@
 """Unified runner for ShadowOracle stateful campaigns and Google FuzzTest coverage campaigns.
 
 Usable identically on a local Linux workstation and in GitHub Actions:
-  - Stage 1 (shadow-oracle): runs the five randomized ShadowOracle v2 suites in
+  - Stage 1 (shadow-oracle): runs the six randomized ShadowOracle v2 suites in
     `test_entity_state_machine` with `WT_FUZZ_*` campaign scaling and Swarm Testing.
   - Stage 2 (fuzztest): dynamically discovers every CTest entry labeled `fuzz`
     (`add_fuzz_test(...)`). In continuous plateau-stop mode (default for `burn`
@@ -27,6 +27,8 @@ import os
 import pathlib
 import queue
 import re
+import select
+import shlex
 import shutil
 import subprocess
 import sys
@@ -58,7 +60,23 @@ SHADOW_ORACLE_SUITES: list[tuple[str, str]] = [
         "TensorDesignFuzzCoverage",
         "ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildTensorDesign contract & metamorphic fuzzer",
     ),
+    (
+        "MetamorphicUncertaintyVerifier",
+        "ShadowOracle - Randomized multi-seed BuildTensorDesign",
+    ),
 ]
+
+# Matches kSuiteSalt constants in tests/Entity/oracle_v2/*.test.cpp so resolving
+# WT_FUZZ_BASE_SEED=date once at Stage 1 start matches C++ FuzzCampaignEnv bit-for-bit
+# while avoiding UTC-midnight drift across suites.
+SHADOW_ORACLE_SUITE_SALTS: dict[str, int] = {
+    "RegistryCommandFuzzer": 0x524346555A5A0001,
+    "DataObjectMethodTable": 0x4D5446555A5A0002,
+    "CowViewIsolationVerifier": 0x434F57465A5A0003,
+    "TransformFuzzCoverage": 0x5446555A5A4D0004,
+    "TensorDesignFuzzCoverage": 0x544446555A5A0005,
+    "MetamorphicUncertaintyVerifier": 0x4D5556465A5A0006,
+}
 
 # Preserve allow_user_poisoning=0 (vcpkg non-ASan Abseil ABI safety) alongside
 # protect_shadow_gap=0, detect_leaks=0, and hard_rss_limit_mb so runaway memory
@@ -70,12 +88,67 @@ DEFAULT_SHADOW_ORACLE_ASAN_OPTIONS = (
     "protect_shadow_gap=0:detect_leaks=0:hard_rss_limit_mb=6144"
 )
 
+# Narrowed case-sensitive crash detector so benign fuzzed logs containing
+# "non-fatal" or lowercase "fatal" never false-fail clean exit-0 runs.
 CRASH_OUTPUT_RE = re.compile(
     r"(?:\[\s+FAILED\s+\]|ERROR:\s+AddressSanitizer|ERROR:\s+libFuzzer|"
     r"SUMMARY:\s+(?:AddressSanitizer|UndefinedBehaviorSanitizer)|"
-    r"FuzzTest\s+found\s+a\s+bug|===+\s*Found\s+a\s+bug|FATAL|Segmentation fault)",
-    re.IGNORECASE,
+    r"FuzzTest\s+found\s+a\s+bug|===+\s*Found\s+a\s+bug|"
+    r"(?:^|\s)FATAL(?:\s+ERROR|:)|Check failed:|Segmentation fault)"
 )
+
+TOTAL_RUNS_RE = re.compile(
+    r"Total runs:\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)"
+)
+
+
+def _splitmix64(value: int) -> int:
+    mask = 0xFFFFFFFFFFFFFFFF
+    value = (value + 0x9E3779B97F4A7C15) & mask
+    value = ((value ^ (value >> 30)) * 0xBF58476D1CE4E5B9) & mask
+    value = ((value ^ (value >> 27)) * 0x94D049BB133111EB) & mask
+    return (value ^ (value >> 31)) & mask
+
+
+def _resolve_date_base_seed_for_suite(yyyymmdd: int, suite_name: str) -> str:
+    salt = SHADOW_ORACLE_SUITE_SALTS.get(suite_name, 0)
+    seed = _splitmix64(yyyymmdd ^ _splitmix64(salt))
+    return f"0x{seed:016x}"
+
+
+def _merge_asan_options(*layers: str | None) -> str:
+    """Merge colon-separated ASAN_OPTIONS layers left-to-right (later layers override)."""
+    merged: dict[str, str] = {}
+    bare_tokens: list[str] = []
+    for layer in layers:
+        if not layer:
+            continue
+        for token in layer.split(":"):
+            tok = token.strip()
+            if not tok:
+                continue
+            if "=" in tok:
+                k, v = tok.split("=", 1)
+                k = k.strip()
+                if k:
+                    merged[k] = v.strip()
+            elif tok not in bare_tokens:
+                bare_tokens.append(tok)
+    parts = [f"{k}={v}" for k, v in merged.items()]
+    parts.extend(bare_tokens)
+    return ":".join(parts)
+
+
+def _join_wrapped_catch2_lines(raw_text: str) -> str:
+    """Rejoin Catch2 80-col wrapped message lines without gluing words together."""
+    no_join_space_after = frozenset("/-_\"'([{:")
+
+    def _repl(match: re.Match[str]) -> str:
+        prev_char = match.group(1)
+        return prev_char if prev_char in no_join_space_after else f"{prev_char} "
+
+    joined = re.sub(r"([^\n])\n[ \t]*", _repl, raw_text)
+    return " ".join(joined.split())
 
 
 @dataclasses.dataclass(frozen=True)
@@ -85,6 +158,7 @@ class ProfileDefaults:
     base_seed: str | None
     swarm_fraction: float | None
     max_failures: int | None
+    shadow_timeout_sec: int
     fuzz_for_sec: int
     plateau_stop: bool
     min_warmup_sec: float
@@ -100,6 +174,7 @@ PROFILES: dict[str, ProfileDefaults] = {
         base_seed=None,
         swarm_fraction=None,
         max_failures=None,
+        shadow_timeout_sec=300,
         fuzz_for_sec=0,
         plateau_stop=False,
         min_warmup_sec=5.0,
@@ -113,6 +188,7 @@ PROFILES: dict[str, ProfileDefaults] = {
         base_seed="date",
         swarm_fraction=0.70,
         max_failures=10,
+        shadow_timeout_sec=1800,
         fuzz_for_sec=90,
         plateau_stop=True,
         min_warmup_sec=15.0,
@@ -126,6 +202,7 @@ PROFILES: dict[str, ProfileDefaults] = {
         base_seed="date",
         swarm_fraction=0.75,
         max_failures=10,
+        shadow_timeout_sec=10800,
         fuzz_for_sec=480,
         plateau_stop=True,
         min_warmup_sec=15.0,
@@ -285,7 +362,7 @@ def _make_shadow_oracle_reproducer(
     if "steps" in details:
         env_parts.append(f"WT_FUZZ_STEPS={details['steps']}")
     if "swarm_fraction" in details:
-        env_parts.append(f"WT_FUZZ_SWARM_FRACTION={details['swarm_fraction']:.2f}")
+        env_parts.append(f"WT_FUZZ_SWARM_FRACTION={details['swarm_fraction']:.4f}")
     env_prefix = " ".join(env_parts)
     return (
         f'{env_prefix} ctest --preset {preset} '
@@ -348,9 +425,7 @@ def _parse_shadow_oracle_output(
             "hits": int(hm.group(3)),
         }
         if key_match:
-            # Join Catch2 80-col wrapped lines cleanly without inserting spaces after quotes
-            raw_key = re.sub(r"\n\s*", "", key_match.group(1)).strip()
-            entry["dedup_key"] = " ".join(raw_key.split())
+            entry["dedup_key"] = _join_wrapped_catch2_lines(key_match.group(1).strip())
         if seed_match:
             entry["failing_seed"] = seed_str
             entry["failing_step"] = int(seed_match.group(2))
@@ -403,28 +478,45 @@ def run_shadow_oracle_stage(
     threads: int | None,
     max_failures: int | None,
     fail_fast: bool,
+    shadow_timeout_sec: int = 0,
 ) -> list[SuiteResult]:
     results: list[SuiteResult] = []
 
-    env = os.environ.copy()
-    if "ASAN_OPTIONS" not in env:
-        env["ASAN_OPTIONS"] = DEFAULT_SHADOW_ORACLE_ASAN_OPTIONS
-    elif "hard_rss_limit_mb=" not in env["ASAN_OPTIONS"]:
-        env["ASAN_OPTIONS"] = f"{env['ASAN_OPTIONS']}:hard_rss_limit_mb=6144"
+    base_env = os.environ.copy()
+    base_env["ASAN_OPTIONS"] = _merge_asan_options(
+        DEFAULT_SHADOW_ORACLE_ASAN_OPTIONS,
+        os.environ.get("ASAN_OPTIONS"),
+    )
     if seeds is not None:
-        env["WT_FUZZ_SEEDS"] = str(seeds)
+        base_env["WT_FUZZ_SEEDS"] = str(seeds)
     if steps is not None:
-        env["WT_FUZZ_STEPS"] = str(steps)
-    if base_seed is not None:
-        env["WT_FUZZ_BASE_SEED"] = str(base_seed)
+        base_env["WT_FUZZ_STEPS"] = str(steps)
     if swarm_fraction is not None:
-        env["WT_FUZZ_SWARM_FRACTION"] = f"{swarm_fraction:.4f}"
+        base_env["WT_FUZZ_SWARM_FRACTION"] = f"{swarm_fraction:.4f}"
     if threads is not None:
-        env["WT_FUZZ_THREADS"] = str(threads)
+        base_env["WT_FUZZ_THREADS"] = str(threads)
     if max_failures is not None:
-        env["WT_FUZZ_MAX_FAILURES"] = str(max_failures)
+        base_env["WT_FUZZ_MAX_FAILURES"] = str(max_failures)
+
+    # Resolve UTC YYYYMMDD once before iterating suites so UTC midnight mid-run
+    # cannot split a campaign across two different dates.
+    use_date_seed = bool(base_seed is not None and str(base_seed).strip().lower() == "date")
+    resolved_utc_yyyymmdd = (
+        int(datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d"))
+        if use_date_seed
+        else 0
+    )
+    if base_seed is not None and not use_date_seed:
+        base_env["WT_FUZZ_BASE_SEED"] = str(base_seed)
+
+    effective_timeout = shadow_timeout_sec if shadow_timeout_sec > 0 else None
 
     for suite_name, pattern in SHADOW_ORACLE_SUITES:
+        env = base_env.copy()
+        if use_date_seed:
+            env["WT_FUZZ_BASE_SEED"] = _resolve_date_base_seed_for_suite(
+                resolved_utc_yyyymmdd, suite_name
+            )
         cmd = [
             ctest_bin,
             "--preset",
@@ -434,25 +526,44 @@ def run_shadow_oracle_stage(
             "-R",
             pattern,
         ]
-        cmd_str = " ".join(cmd)
+        cmd_str = shlex.join(cmd)
         print(f"[shadow-oracle] Running {suite_name} ...", flush=True)
         t0 = time.monotonic()
-        proc = subprocess.run(
-            cmd,
-            cwd=REPO_ROOT,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        timed_out = False
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=REPO_ROOT,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                encoding="utf-8",
+                errors="replace",
+                timeout=effective_timeout,
+                check=False,
+            )
+            returncode = proc.returncode
+            output = proc.stdout or ""
+        except subprocess.TimeoutExpired as exc:
+            timed_out = True
+            returncode = 124
+            raw_out = exc.stdout
+            if isinstance(raw_out, bytes):
+                output = raw_out.decode("utf-8", errors="replace")
+            else:
+                output = raw_out or ""
+            output += (
+                f"\n[run_nightly_fuzz] ShadowOracle suite '{suite_name}' exceeded "
+                f"timeout ({effective_timeout}s)."
+            )
         elapsed = time.monotonic() - t0
-        output = proc.stdout or ""
 
-        no_tests = "No tests were found!!!" in output
-        ok = (proc.returncode == 0) and (not no_tests)
+        no_tests = (not timed_out) and ("No tests were found!!!" in output)
+        ok = (not timed_out) and (returncode == 0) and (not no_tests)
         details, reproducer = _parse_shadow_oracle_output(output, preset, pattern)
+        if timed_out:
+            details["timeout_sec"] = effective_timeout
+            details["error"] = f"Suite exceeded timeout ({effective_timeout}s)."
         if no_tests:
             details["error"] = "CTest matched zero tests; ensure test_entity_state_machine is built."
         if "seeds" in details and elapsed > 0:
@@ -461,7 +572,7 @@ def run_shadow_oracle_stage(
         if not ok and reproducer is None:
             reproducer = f'ctest --preset {preset} -R "{pattern}" --output-on-failure'
 
-        status_label = "PASS" if ok else "FAIL"
+        status_label = "TIMEOUT" if timed_out else ("PASS" if ok else "FAIL")
         uf_count = details.get("unique_failure_count", 0)
         uf_hits = details.get("total_failure_hits", 0)
         uf_suffix = (
@@ -478,7 +589,7 @@ def run_shadow_oracle_stage(
                 stage="shadow-oracle",
                 name=suite_name,
                 ok=ok,
-                returncode=proc.returncode if not no_tests else 1,
+                returncode=returncode if not no_tests else 1,
                 elapsed_sec=round(elapsed, 2),
                 command=cmd_str,
                 reproducer=None if ok else reproducer,
@@ -564,7 +675,13 @@ def discover_fuzztest_binaries(
         raw_cmd = info.get("command")
         if not ctest_name or not raw_cmd:
             continue
-        exe_str = raw_cmd.strip().strip('"')
+        try:
+            cmd_tokens = shlex.split(raw_cmd)
+        except ValueError:
+            cmd_tokens = [raw_cmd.strip().strip('"')]
+        if not cmd_tokens:
+            continue
+        exe_str = cmd_tokens[0]
         exe_path = pathlib.Path(exe_str)
         if not exe_path.is_absolute():
             exe_path = (build_dir / exe_path).resolve()
@@ -583,14 +700,26 @@ def discover_fuzztest_binaries(
     return specs
 
 
-def discover_fuzz_tests_in_binary(spec: FuzzBinarySpec) -> list[str]:
-    """Enumerate individual FUZZ_TEST names via `--list_fuzz_tests`."""
+def discover_fuzz_tests_in_binary(
+    spec: FuzzBinarySpec,
+    *,
+    cache: dict[pathlib.Path, list[str]] | None = None,
+) -> list[str]:
+    """Enumerate individual FUZZ_TEST names via `--list_fuzz_tests` (optionally cached)."""
+    if cache is not None and spec.executable in cache:
+        return list(cache[spec.executable])
     if not spec.executable.is_file():
+        if cache is not None:
+            cache[spec.executable] = []
         return []
     env = os.environ.copy()
     env.update(spec.extra_env)
     env["QT_QPA_PLATFORM"] = "offscreen"
-    env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
+    env["ASAN_OPTIONS"] = _merge_asan_options(
+        DEFAULT_FUZZTEST_ASAN_OPTIONS,
+        spec.extra_env.get("ASAN_OPTIONS"),
+        os.environ.get("ASAN_OPTIONS"),
+    )
     try:
         proc = subprocess.run(
             [str(spec.executable), "--list_fuzz_tests"],
@@ -613,6 +742,8 @@ def discover_fuzz_tests_in_binary(spec: FuzzBinarySpec) -> list[str]:
         m = re.match(r"^\[\*\]\s+Fuzz test:\s+(\S+)\s*$", line.strip())
         if m:
             found.append(m.group(1))
+    if cache is not None:
+        cache[spec.executable] = list(found)
     return found
 
 
@@ -622,6 +753,7 @@ def build_fuzz_work_queue(
     per_fuzz_test: bool,
     name_filter: str | None,
     rotate_queue_by_day: bool = True,
+    discovered_tests_cache: dict[pathlib.Path, list[str]] | None = None,
 ) -> list[FuzzWorkItem]:
     """Build deterministic work items, round-robin interleaved across binaries."""
     filter_re = re.compile(name_filter) if name_filter else None
@@ -651,7 +783,7 @@ def build_fuzz_work_queue(
             )
         )
         # Filter might match a Suite.Test name, so enumerate unless binary doesn't exist.
-        test_names = discover_fuzz_tests_in_binary(spec)
+        test_names = discover_fuzz_tests_in_binary(spec, cache=discovered_tests_cache)
         bucket: collections.deque[FuzzWorkItem] = collections.deque()
         if test_names:
             for tname in test_names:
@@ -687,15 +819,42 @@ def build_fuzz_work_queue(
     return interleaved
 
 
+def _parse_segment_total_runs(segment: str) -> int:
+    """Parse cumulative Total runs from a single FuzzTest test segment.
+
+    FuzzTest prints periodic progress updates (often in scientific notation like
+    `1.23e+04`) followed by an exact integer in `PrintFinalStats`. Taking the
+    max (and preferring the final exact integer when printed) avoids both
+    scientific-notation truncation and summing cumulative progress lines.
+    """
+    max_runs = 0
+    last_exact_int: int | None = None
+    last_was_exact_int = False
+    for m in TOTAL_RUNS_RE.finditer(segment):
+        token = m.group(1)
+        is_exact_int = token.isdigit()
+        if is_exact_int:
+            val = int(token)
+            last_exact_int = val
+            last_was_exact_int = True
+        else:
+            val = int(round(float(token)))
+            last_was_exact_int = False
+        if val > max_runs:
+            max_runs = val
+    if last_was_exact_int and last_exact_int is not None:
+        return last_exact_int
+    return max_runs
+
+
 def _parse_fuzztest_stats(output: str) -> dict[str, Any]:
-    total_runs = 0
+    segments = re.split(r"(?m)^(?=\[\s*RUN\s*\])", output)
+    total_runs = sum(_parse_segment_total_runs(seg) for seg in segments if seg)
     max_edges = 0
     total_edges = 0
     tests_passed = 0
     failed_tests: list[str] = []
 
-    for m in re.finditer(r"Total runs:\s*(\d+)", output):
-        total_runs += int(m.group(1))
     for m in re.finditer(r"Edges covered:\s*(\d+)", output):
         max_edges = max(max_edges, int(m.group(1)))
     for m in re.finditer(r"Total edges:\s*(\d+)", output):
@@ -719,19 +878,86 @@ def _parse_fuzztest_stats(output: str) -> dict[str, Any]:
     return stats
 
 
-def _stream_pipe_to_queue(pipe: Any, line_queue: queue.Queue[str | None]) -> None:
+def _stream_pipe_to_queue(
+    pipe: Any,
+    line_queue: queue.Queue[str | None],
+    stop_event: threading.Event | None = None,
+) -> None:
+    buf = b""
     try:
+        fd = pipe.fileno()
         while True:
-            raw = pipe.readline()
-            if not raw:
+            if stop_event is not None and stop_event.is_set():
                 break
-            line_queue.put(raw.decode("utf-8", errors="replace"))
+            try:
+                ready, _, _ = select.select([fd], [], [], 0.2)
+            except (OSError, ValueError):
+                break
+            if not ready:
+                continue
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+            while True:
+                nl = buf.find(b"\n")
+                if nl == -1:
+                    break
+                line = buf[: nl + 1]
+                buf = buf[nl + 1 :]
+                line_queue.put(line.decode("utf-8", errors="replace"))
+        if buf:
+            line_queue.put(buf.decode("utf-8", errors="replace"))
     finally:
         try:
             pipe.close()
         except OSError:
             pass
         line_queue.put(None)
+
+
+def _snapshot_crashing_files(
+    corpus_dir: pathlib.Path,
+    binary_name: str,
+    fuzz_test_name: str | None,
+) -> set[pathlib.Path]:
+    found: set[pathlib.Path] = set()
+    if fuzz_test_name:
+        crashing_dir = corpus_dir / binary_name / fuzz_test_name / "crashing"
+        if crashing_dir.is_dir():
+            found.update(p for p in crashing_dir.iterdir() if p.is_file())
+        return found
+    bin_root = corpus_dir / binary_name
+    if bin_root.is_dir():
+        for test_dir in bin_root.iterdir():
+            crashing_dir = test_dir / "crashing"
+            if test_dir.is_dir() and crashing_dir.is_dir():
+                found.update(p for p in crashing_dir.iterdir() if p.is_file())
+    return found
+
+
+def _count_item_coverage_files(
+    corpus_dir: pathlib.Path,
+    binary_name: str,
+    fuzz_test_name: str | None,
+) -> int:
+    if fuzz_test_name:
+        cov_dir = corpus_dir / binary_name / fuzz_test_name / "coverage"
+        if cov_dir.is_dir():
+            return sum(1 for p in cov_dir.iterdir() if p.is_file())
+        return 0
+    bin_root = corpus_dir / binary_name
+    if not bin_root.is_dir():
+        return 0
+    total = 0
+    for test_dir in bin_root.iterdir():
+        cov_dir = test_dir / "coverage"
+        if test_dir.is_dir() and cov_dir.is_dir():
+            total += sum(1 for p in cov_dir.iterdir() if p.is_file())
+    return total
 
 
 def _run_one_fuzztest_item(
@@ -758,35 +984,49 @@ def _run_one_fuzztest_item(
             },
         )
 
-    if item.fuzz_test_name:
-        # Native FuzzTest --corpus_database layout: <corpus>/<binary>/<Suite.Test>/{coverage,crashing}
-        item_corpus_root = corpus_dir / spec.binary_name / item.fuzz_test_name
+    if plateau.enabled and item.fuzz_test_name:
+        effective_cap = (
+            plateau.max_target_sec if plateau.max_target_sec > 0 else fuzz_for_sec
+        )
     else:
-        item_corpus_root = corpus_dir / spec.binary_name
-    coverage_dir = item_corpus_root / "coverage"
-    crashing_dir = item_corpus_root / "crashing"
-    coverage_dir.mkdir(parents=True, exist_ok=True)
-    crashing_dir.mkdir(parents=True, exist_ok=True)
-
-    pre_crashing = {p.name for p in crashing_dir.iterdir() if p.is_file()}
+        effective_cap = fuzz_for_sec
+    if stage_deadline is not None and effective_cap > 0:
+        remaining = int(max(1.0, stage_deadline - time.monotonic()))
+        effective_cap = min(effective_cap, remaining)
 
     env = os.environ.copy()
     env.update(spec.extra_env)
     env["QT_QPA_PLATFORM"] = "offscreen"
-    env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
+    env["ASAN_OPTIONS"] = _merge_asan_options(
+        DEFAULT_FUZZTEST_ASAN_OPTIONS,
+        spec.extra_env.get("ASAN_OPTIONS"),
+        os.environ.get("ASAN_OPTIONS"),
+    )
     # --corpus_database already loads <corpus>/<binary>/<Suite.Test>/{regression,coverage}
     # once at startup; setting FUZZTEST_TESTSUITE_IN_DIR to the same coverage/ directory
     # causes FuzzTest to load and re-save the entire seed corpus a second time.
     env.pop("FUZZTEST_TESTSUITE_IN_DIR", None)
-    env["FUZZTEST_TESTSUITE_OUT_DIR"] = str(coverage_dir)
-    env["FUZZTEST_REPRODUCERS_OUT_DIR"] = str(crashing_dir)
+    env.pop("FUZZTEST_TESTSUITE_OUT_DIR", None)
+    env.pop("FUZZTEST_REPRODUCERS_OUT_DIR", None)
+    env.pop("FUZZTEST_MINIMIZE_TESTSUITE_DIR", None)
 
-    effective_cap = fuzz_for_sec
-    if plateau.enabled and item.fuzz_test_name:
-        effective_cap = plateau.max_target_sec
-    if stage_deadline is not None and effective_cap > 0:
-        remaining = int(max(1.0, stage_deadline - time.monotonic()))
-        effective_cap = min(effective_cap, remaining)
+    if effective_cap > 0 and item.fuzz_test_name:
+        # Native FuzzTest --corpus_database layout: <corpus>/<binary>/<Suite.Test>/{coverage,crashing}
+        item_corpus_root = corpus_dir / spec.binary_name / item.fuzz_test_name
+        coverage_dir = item_corpus_root / "coverage"
+        crashing_dir = item_corpus_root / "crashing"
+        coverage_dir.mkdir(parents=True, exist_ok=True)
+        crashing_dir.mkdir(parents=True, exist_ok=True)
+        env["FUZZTEST_TESTSUITE_OUT_DIR"] = str(coverage_dir)
+        env["FUZZTEST_REPRODUCERS_OUT_DIR"] = str(crashing_dir)
+    elif effective_cap > 0:
+        # Binary-level (--no-plateau-stop): let --corpus_database manage per-FUZZ_TEST
+        # subdirectories natively instead of creating an orphaned <binary>/coverage dir.
+        corpus_dir.mkdir(parents=True, exist_ok=True)
+
+    pre_crashing = _snapshot_crashing_files(
+        corpus_dir, spec.binary_name, item.fuzz_test_name
+    )
 
     cmd = [str(spec.executable)]
     if item.fuzz_test_name and effective_cap > 0:
@@ -832,15 +1072,17 @@ def _run_one_fuzztest_item(
         stderr=subprocess.STDOUT,
     )
     line_q: queue.Queue[str | None] = queue.Queue()
+    stop_reader = threading.Event()
     reader = threading.Thread(
         target=_stream_pipe_to_queue,
-        args=(proc.stdout, line_q),
+        args=(proc.stdout, line_q, stop_reader),
         daemon=True,
     )
     reader.start()
 
     eof_seen = False
     terminate_sent_at: float | None = None
+    exited_at: float | None = None
 
     while True:
         # Drain available output lines in bounded batches so noisy targets spamming
@@ -854,8 +1096,7 @@ def _run_one_fuzztest_item(
                             timeout=0.2 if proc.poll() is None else 0.05
                         )
                     else:
-                        line_q_item = line_q.get_nowait()
-                        line = line_q_item
+                        line = line_q.get_nowait()
                 except queue.Empty:
                     break
                 if line is None:
@@ -879,13 +1120,23 @@ def _run_one_fuzztest_item(
                         best_edges = cur_edges
                         last_edge_gain_time = time.monotonic()
 
-        if proc.poll() is not None and eof_seen:
+        proc_done = proc.poll() is not None
+        if proc_done and eof_seen:
             break
 
         now = time.monotonic()
+        if proc_done:
+            if exited_at is None:
+                exited_at = now
+            elif (now - exited_at) >= 5.0:
+                # Child exited, but a lingering grandchild kept stdout open.
+                # Signal the reader thread to stop polling and close the pipe cleanly.
+                stop_reader.set()
+                break
+
         elapsed_now = now - t0
 
-        if not graceful_stop_requested and proc.poll() is None:
+        if not graceful_stop_requested and not proc_done:
             if elapsed_now >= hard_timeout:
                 stop_reason = "timeout"
                 proc.kill()
@@ -910,7 +1161,7 @@ def _run_one_fuzztest_item(
                 graceful_stop_requested = True
         elif (
             terminate_sent_at is not None
-            and proc.poll() is None
+            and not proc_done
             and (now - terminate_sent_at) >= 30.0
         ):
             sigkill_escalated = True
@@ -923,9 +1174,12 @@ def _run_one_fuzztest_item(
 
     stats = _parse_fuzztest_stats(output)
     post_crashing = sorted(
-        p for p in crashing_dir.iterdir() if p.is_file() and p.name not in pre_crashing
+        _snapshot_crashing_files(corpus_dir, spec.binary_name, item.fuzz_test_name)
+        - pre_crashing
     )
-    coverage_files = sum(1 for p in coverage_dir.iterdir() if p.is_file())
+    coverage_files = _count_item_coverage_files(
+        corpus_dir, spec.binary_name, item.fuzz_test_name
+    )
     stats["coverage_corpus_files"] = coverage_files
     if mutation_started_at is not None:
         stats["seed_load_sec"] = round(max(0.0, mutation_started_at - t0), 2)
@@ -975,19 +1229,19 @@ def _run_one_fuzztest_item(
     if not ok:
         failed_tests = stats.get("failed_tests", [])
         if failed_tests:
-            target_flag = f"--fuzz={failed_tests[0]}"
+            target_flag = f" --fuzz={failed_tests[0]}"
         elif item.fuzz_test_name:
-            target_flag = f"--fuzz={item.fuzz_test_name}"
+            target_flag = f" --fuzz={item.fuzz_test_name}"
         else:
-            target_flag = "--fuzz="
+            target_flag = ""
         if post_crashing:
             rel_crash = post_crashing[0]
             reproducer = (
                 f"FUZZTEST_REPLAY={rel_crash} QT_QPA_PLATFORM=offscreen "
-                f"{spec.executable} {target_flag}"
+                f"{spec.executable}{target_flag}"
             )
         else:
-            reproducer = f"QT_QPA_PLATFORM=offscreen {spec.executable} {target_flag}"
+            reproducer = f"QT_QPA_PLATFORM=offscreen {spec.executable}{target_flag}"
 
     return SuiteResult(
         stage="fuzztest",
@@ -995,7 +1249,7 @@ def _run_one_fuzztest_item(
         ok=ok,
         returncode=returncode,
         elapsed_sec=round(elapsed, 2),
-        command=" ".join(cmd),
+        command=shlex.join(cmd),
         reproducer=reproducer,
         details=stats,
         log_tail="" if ok else _tail_lines(output, 60),
@@ -1022,24 +1276,33 @@ def _build_replay_shards_for_binary(
     corpus_dir: pathlib.Path,
     max_shards: int,
     shard_threshold_files: int = 300,
+    selected_tests: list[str] | None = None,
+    discovered_tests_cache: dict[pathlib.Path, list[str]] | None = None,
 ) -> list[str | None]:
     """Partition a binary's FUZZ_TESTs into load-balanced `--gtest_filter` shards.
 
-    Fast or small-corpus binaries run as a single unsharded `[None]` invocation, whereas
+    Fast or small-corpus binaries run as a single unsharded `[None]` invocation
+    (or single filtered shard when `selected_tests` is a proper subset), whereas
     multi-suite binaries with `>= shard_threshold_files` persisted inputs split across up to
     `max_shards` greedy file-count-balanced `--gtest_filter=A:B:...` shards so slow Qt/pipeline
     replays keep all worker cores busy instead of serializing onto 1 core.
     """
-    if max_shards <= 1:
-        return [None]
-
-    bin_root = corpus_dir / spec.binary_name
-    if not bin_root.is_dir():
-        return [None]
-
-    fuzz_tests = discover_fuzz_tests_in_binary(spec)
-    if len(fuzz_tests) <= 1:
-        return [None]
+    explicit_subset = selected_tests is not None
+    if explicit_subset:
+        fuzz_tests = list(selected_tests)
+        if not fuzz_tests:
+            return []
+        if max_shards <= 1 or len(fuzz_tests) <= 1:
+            return [":".join(fuzz_tests)]
+    else:
+        if max_shards <= 1:
+            return [None]
+        bin_root = corpus_dir / spec.binary_name
+        if not bin_root.is_dir():
+            return [None]
+        fuzz_tests = discover_fuzz_tests_in_binary(spec, cache=discovered_tests_cache)
+        if len(fuzz_tests) <= 1:
+            return [None]
 
     weighted_tests = [
         (t, _count_test_corpus_files(corpus_dir, spec.binary_name, t))
@@ -1047,7 +1310,7 @@ def _build_replay_shards_for_binary(
     ]
     total_files = sum(w for _, w in weighted_tests)
     if total_files < shard_threshold_files:
-        return [None]
+        return [":".join(fuzz_tests)] if explicit_subset else [None]
 
     num_buckets = min(max_shards, len(weighted_tests))
     buckets: list[list[str]] = [[] for _ in range(num_buckets)]
@@ -1091,7 +1354,11 @@ def _run_one_replay_shard(
     env = os.environ.copy()
     env.update(spec.extra_env)
     env["QT_QPA_PLATFORM"] = "offscreen"
-    env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
+    env["ASAN_OPTIONS"] = _merge_asan_options(
+        DEFAULT_FUZZTEST_ASAN_OPTIONS,
+        spec.extra_env.get("ASAN_OPTIONS"),
+        os.environ.get("ASAN_OPTIONS"),
+    )
     # Ensure replay does not inherit write/minimize variables from parent environment.
     for key in (
         "FUZZTEST_TESTSUITE_IN_DIR",
@@ -1161,7 +1428,7 @@ def _run_one_replay_shard(
             ok=ok,
             returncode=returncode,
             elapsed_sec=round(elapsed, 2),
-            command=" ".join(cmd),
+            command=shlex.join(cmd),
             reproducer=reproducer,
             details=stats,
             log_tail="" if ok else _tail_lines(output, 60),
@@ -1175,8 +1442,11 @@ def _run_one_replay_binary(
     spec: FuzzBinarySpec,
     *,
     corpus_dir: pathlib.Path,
+    gtest_filter: str | None = None,
 ) -> SuiteResult:
-    res, _, _ = _run_one_replay_shard(spec, corpus_dir=corpus_dir, gtest_filter=None)
+    res, _, _ = _run_one_replay_shard(
+        spec, corpus_dir=corpus_dir, gtest_filter=gtest_filter
+    )
     return res
 
 
@@ -1264,20 +1534,32 @@ def run_corpus_replay_pass(
     jobs: int,
     name_filter: str | None,
     fail_fast: bool,
+    discovered_tests_cache: dict[pathlib.Path, list[str]] | None = None,
 ) -> list[SuiteResult]:
     """Replay persisted coverage + regression corpora across all discovered binaries."""
     filter_re = re.compile(name_filter) if name_filter else None
-    selected = [
-        s
-        for s in specs
-        if filter_re is None
-        or filter_re.search(s.binary_name)
-        or filter_re.search(s.ctest_name)
-    ]
-    if not selected:
+    selected_entries: list[tuple[FuzzBinarySpec, list[str] | None]] = []
+    for spec in specs:
+        if (
+            filter_re is None
+            or filter_re.search(spec.binary_name)
+            or filter_re.search(spec.ctest_name)
+        ):
+            selected_entries.append((spec, None))
+            continue
+        # Support --fuzz-filter matching Suite.Test or binary::Suite.Test names.
+        test_names = discover_fuzz_tests_in_binary(spec, cache=discovered_tests_cache)
+        matched = [
+            t
+            for t in test_names
+            if filter_re.search(f"{spec.binary_name}::{t}") or filter_re.search(t)
+        ]
+        if matched:
+            selected_entries.append((spec, matched))
+
+    if not selected_entries:
         return []
 
-    corpus_dir.mkdir(parents=True, exist_ok=True)
     shard_plan: list[tuple[FuzzBinarySpec, list[str | None]]] = [
         (
             spec,
@@ -1285,23 +1567,26 @@ def run_corpus_replay_pass(
                 spec,
                 corpus_dir=corpus_dir,
                 max_shards=jobs if not fail_fast else 1,
+                selected_tests=subset_tests,
+                discovered_tests_cache=discovered_tests_cache,
             ),
         )
-        for spec in selected
+        for spec, subset_tests in selected_entries
     ]
     total_tasks = sum(len(shards) for _, shards in shard_plan)
     shard_note = (
-        f" ({total_tasks} shard(s))" if total_tasks > len(selected) else ""
+        f" ({total_tasks} shard(s))" if total_tasks > len(selected_entries) else ""
     )
     print(
-        f"[fuzztest-replay] Replaying persisted corpora across {len(selected)} "
+        f"[fuzztest-replay] Replaying persisted corpora across {len(selected_entries)} "
         f"binary/binaries{shard_note} with {jobs} worker(s)...",
         flush=True,
     )
     results: list[SuiteResult] = []
     if jobs <= 1 or fail_fast:
-        for spec, _ in shard_plan:
-            res = _run_one_replay_binary(spec, corpus_dir=corpus_dir)
+        for spec, shards in shard_plan:
+            gf = shards[0] if shards else None
+            res = _run_one_replay_binary(spec, corpus_dir=corpus_dir, gtest_filter=gf)
             status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
             print(
                 f"[fuzztest-replay] {res.name}: {status} "
@@ -1399,7 +1684,11 @@ def minimize_test_coverage_corpus(
     env = os.environ.copy()
     env.update(spec.extra_env)
     env["QT_QPA_PLATFORM"] = "offscreen"
-    env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
+    env["ASAN_OPTIONS"] = _merge_asan_options(
+        DEFAULT_FUZZTEST_ASAN_OPTIONS,
+        spec.extra_env.get("ASAN_OPTIONS"),
+        os.environ.get("ASAN_OPTIONS"),
+    )
     env["FUZZTEST_MINIMIZE_TESTSUITE_DIR"] = str(cov_dir)
     env["FUZZTEST_TESTSUITE_OUT_DIR"] = str(staging_dir)
     env.pop("FUZZTEST_TESTSUITE_IN_DIR", None)
@@ -1614,7 +1903,7 @@ def run_fuzztest_stage(
     max_corpus_mb: int,
     plateau: PlateauStopConfig,
     maintenance: CorpusMaintenanceConfig,
-) -> tuple[list[SuiteResult], dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+) -> tuple[list[SuiteResult], dict[str, Any] | None, dict[str, Any], dict[str, Any] | None]:
     specs = discover_fuzztest_binaries(ctest_bin, preset, build_dir)
     if not specs:
         raise RuntimeError(
@@ -1622,7 +1911,7 @@ def run_fuzztest_stage(
             "Ensure ENABLE_FUZZ_TESTING=ON."
         )
 
-    corpus_dir.mkdir(parents=True, exist_ok=True)
+    discovered_tests_cache: dict[pathlib.Path, list[str]] = {}
     results: list[SuiteResult] = []
     replay_results: list[SuiteResult] = []
     if maintenance.replay_only or maintenance.replay_before_mutate:
@@ -1632,6 +1921,7 @@ def run_fuzztest_stage(
             jobs=jobs,
             name_filter=name_filter,
             fail_fast=fail_fast,
+            discovered_tests_cache=discovered_tests_cache,
         )
         results.extend(replay_results)
 
@@ -1643,6 +1933,12 @@ def run_fuzztest_stage(
     skip_mutation = maintenance.replay_only or (
         fail_fast and any(not r.ok for r in replay_results)
     )
+    will_mutate_corpus = (not skip_mutation) and (
+        fuzz_for_sec > 0 or (plateau.enabled and plateau.max_target_sec > 0)
+    )
+    if will_mutate_corpus:
+        corpus_dir.mkdir(parents=True, exist_ok=True)
+
     if not skip_mutation:
         per_fuzz_test = plateau.enabled and (
             plateau.max_target_sec > 0 or fuzz_for_sec > 0
@@ -1652,6 +1948,7 @@ def run_fuzztest_stage(
             per_fuzz_test=per_fuzz_test,
             name_filter=name_filter,
             rotate_queue_by_day=maintenance.rotate_queue_by_day,
+            discovered_tests_cache=discovered_tests_cache,
         )
         if not work_items:
             raise RuntimeError(
@@ -1663,6 +1960,9 @@ def run_fuzztest_stage(
             stage_deadline = time.monotonic() + float(plateau.total_stage_budget_sec)
 
         if per_fuzz_test:
+            effective_max_desc = (
+                plateau.max_target_sec if plateau.max_target_sec > 0 else fuzz_for_sec
+            )
             budget_desc = (
                 f"shared pool={plateau.total_stage_budget_sec}s"
                 if plateau.total_stage_budget_sec > 0
@@ -1670,7 +1970,7 @@ def run_fuzztest_stage(
             )
             mode_desc = (
                 f"plateau-stopped per-FUZZ_TEST (warmup={plateau.min_warmup_sec:.0f}s, "
-                f"idle={plateau.plateau_window_sec:.0f}s, max={plateau.max_target_sec}s, {budget_desc})"
+                f"idle={plateau.plateau_window_sec:.0f}s, max={effective_max_desc}s, {budget_desc})"
             )
         elif fuzz_for_sec > 0:
             mode_desc = f"continuous ({fuzz_for_sec}s total/binary)"
@@ -1737,20 +2037,30 @@ def run_fuzztest_stage(
         mutation_results.sort(key=lambda r: r.name)
         results.extend(mutation_results)
 
+    # Guard corpus mutation passes so read-only modes (--replay-only without explicit
+    # --minimize-corpus, and --profile smoke / unit-property runs) never modify or delete
+    # persisted corpus files on disk.
     minimization_summary: dict[str, Any] | None = None
-    if maintenance.minimize_corpus or maintenance.minimize_threshold_files > 0:
+    allow_threshold_minimize = (
+        will_mutate_corpus and maintenance.minimize_threshold_files > 0
+    )
+    if maintenance.minimize_corpus or allow_threshold_minimize:
         min_res = run_corpus_minimization_pass(
             specs,
             corpus_dir=corpus_dir,
             jobs=jobs,
             force_all=maintenance.minimize_corpus,
-            threshold_files=maintenance.minimize_threshold_files,
+            threshold_files=(
+                maintenance.minimize_threshold_files if will_mutate_corpus else 0
+            ),
             name_filter=name_filter,
         )
         if maintenance.minimize_corpus or min_res["targets_minimized"] > 0:
             minimization_summary = min_res
 
-    prune_info = prune_coverage_corpus(corpus_dir, max_corpus_mb)
+    prune_info: dict[str, Any] | None = None
+    if will_mutate_corpus:
+        prune_info = prune_coverage_corpus(corpus_dir, max_corpus_mb)
 
     plateau_stopped_count = sum(
         1 for r in mutation_results if r.details.get("stop_reason") == "plateau_stop"
@@ -1981,6 +2291,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Override WT_FUZZ_MAX_FAILURES for deduplicated ShadowOracle multi-failure collection.",
     )
     parser.add_argument(
+        "--shadow-timeout-sec",
+        type=int,
+        default=None,
+        help="Per-suite wall-clock timeout in seconds for Stage 1 ShadowOracle suites (0 = unlimited; default depends on profile).",
+    )
+    parser.add_argument(
         "--fuzz-for-sec",
         type=int,
         default=None,
@@ -2118,6 +2434,12 @@ def main(argv: list[str]) -> int:
     max_failures = (
         args.max_failures if args.max_failures is not None else profile.max_failures
     )
+    shadow_timeout_sec = max(
+        0,
+        args.shadow_timeout_sec
+        if args.shadow_timeout_sec is not None
+        else profile.shadow_timeout_sec,
+    )
     fuzz_for_sec = (
         args.fuzz_for_sec if args.fuzz_for_sec is not None else profile.fuzz_for_sec
     )
@@ -2192,6 +2514,7 @@ def main(argv: list[str]) -> int:
             threads=args.threads,
             max_failures=max_failures,
             fail_fast=args.fail_fast,
+            shadow_timeout_sec=shadow_timeout_sec,
         )
         all_results.extend(shadow_results)
 
