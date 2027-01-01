@@ -20,7 +20,9 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <optional>
+#include <span>
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -28,9 +30,15 @@ using Neuralyzer::TypeTraits::ElementFor_t;
 
 namespace {
 
+[[nodiscard]] bool isOrdinalTensorVariant(DataTypeVariant const & var) noexcept {
+    auto const * tptr = std::get_if<std::shared_ptr<TensorData>>(&var);
+    return tptr != nullptr && *tptr != nullptr && (*tptr)->rowType() == RowType::Ordinal;
+}
+
 void populatePipelineStepRecipesAndStencil(
         TransformPipeline const & pipeline,
-        PipelineExecutionProvenance & out_provenance) {
+        PipelineExecutionProvenance & out_provenance,
+        std::span<std::uint8_t const> const step_input_is_ordinal_tensor = {}) {
     using namespace Neuralyzer::Entity::Lineage;
     auto const & registry = ElementRegistry::instance();
     auto const & catalog = TransformCouplingCatalog::instance();
@@ -45,8 +53,17 @@ void populatePipelineStepRecipesAndStencil(
         auto const & step = pipeline.getStep(i);
         std::string const params_json =
                 registry.serializeParameters(step.transform_name, step.params);
-        CouplingStencil const step_stencil =
+        CouplingStencil step_stencil =
                 catalog.resolveStencil(step.transform_name, params_json);
+        if (i < step_input_is_ordinal_tensor.size() && step_input_is_ordinal_tensor[i] != 0U &&
+            std::holds_alternative<WindowStencil>(step_stencil)) {
+            // WindowStencil bounds cross-row coupling in physical ClockTicks/TimeFrameIndex units.
+            // On RowType::Ordinal tensors there is no physical clock axis, so cross-row window
+            // coupling (e.g. TensorImputeShortGaps) can bridge arbitrary upstream ClockTicks gaps.
+            step_stencil = GlobalMomentCoupling{
+                    .couples_all_times = true,
+                    .estimated_dofs = 1U};
+        }
         composed = composeCouplingStencils(composed, step_stencil);
         out_provenance.steps.push_back(StepRecipe{
                 .operation_name = step.transform_name,
@@ -87,6 +104,10 @@ void populatePipelineStepRecipesAndStencil(
         bool has_composed_mapping = false;
         Neuralyzer::Entity::Lineage::MappingDescriptor composed_mapping{
                 Neuralyzer::Entity::Lineage::AffineBijection1To1{}};
+        std::vector<std::uint8_t> step_input_is_ordinal_tensor;
+        if (out_provenance != nullptr) {
+            step_input_is_ordinal_tensor.assign(pipeline.size(), 0U);
+        }
 
         for (size_t i = 0; i < pipeline.size(); ++i) {
             if (ctx.shouldCancel()) {
@@ -94,6 +115,9 @@ void populatePipelineStepRecipesAndStencil(
                         .code = PipelineErrorCode::Cancelled,
                         .step_index = i,
                         .message = "Computation cancelled"});
+            }
+            if (out_provenance != nullptr) {
+                step_input_is_ordinal_tensor[i] = isOrdinalTensorVariant(current) ? 1U : 0U;
             }
             auto const & step = pipeline.getStep(i);
             if (registry.isContainerTransform(step.transform_name)) {
@@ -162,7 +186,8 @@ void populatePipelineStepRecipesAndStencil(
         }
         if (out_provenance != nullptr) {
             out_provenance->mapping = std::move(composed_mapping);
-            populatePipelineStepRecipesAndStencil(pipeline, *out_provenance);
+            populatePipelineStepRecipesAndStencil(
+                    pipeline, *out_provenance, step_input_is_ordinal_tensor);
         }
         return current;
     }

@@ -12,6 +12,7 @@
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
+#include "oracle_v2/ContainerDigest.hpp"
 #include "oracle_v2/DataObjectMethodTable.hpp"
 #include "oracle_v2/method_tables/MethodTableHelpers.hpp"
 #include "stochastic/FuzzRng.hpp"
@@ -40,10 +41,7 @@ struct RaggedMethodCatalog {
             Neuralyzer::TypeTraits::containerToString<DerivedT>();
 
     static ClockTicks resolveFrameToTicks(RaggedTimeSeries<TData> const & series, TimeFrameIndex t) {
-        TimeFrame const * tf = series.getTimeFrame().get();
-        return (tf != nullptr && tf->getTotalFrameCount() > 0)
-                       ? tf->getTimeAtIndex(t)
-                       : ClockTicks{t.getValue()};
+        return frameIndexToClockTicks(t, series.getTimeFrame().get());
     }
 
     static MethodInvocationOutcome invokeQueryAtTime(
@@ -100,9 +98,26 @@ struct RaggedMethodCatalog {
             auto const by_find_time = primary.findTimeByEntityId(live_id);
             auto const by_clock_ticks = primary.getClockTicksByEntityId(live_id);
             if (!primary.getDataByEntityId(live_id).has_value() ||
-                !by_find_time.has_value() ||
-                !by_clock_ticks.has_value()) {
+                !by_find_time.has_value()) {
                 throw std::logic_error("RaggedTimeSeries failed reverse lookup for live EntityId");
+            }
+            auto const tf = primary.getTimeFrame();
+            bool const in_bounds =
+                    !tf ||
+                    (by_find_time->getValue() >= 0 &&
+                     by_find_time->getValue() < static_cast<std::int64_t>(tf->getTotalFrameCount()));
+            if (in_bounds != by_clock_ticks.has_value()) {
+                throw std::logic_error(
+                        "RaggedTimeSeries::getClockTicksByEntityId presence disagreed with TimeFrame bounds");
+            }
+            if (in_bounds) {
+                ClockTicks const expected_ticks =
+                        tf ? tf->getTimeAtIndex(*by_find_time)
+                           : ClockTicks{by_find_time->getValue()};
+                if (*by_clock_ticks != expected_ticks) {
+                    throw std::logic_error(
+                            "RaggedTimeSeries::getClockTicksByEntityId value mismatch");
+                }
             }
         }
         EntityId const missing_id{session.current_snapshot.max_allocated_entity_id.id + 5ULL};
@@ -187,9 +202,9 @@ struct RaggedMethodCatalog {
             }
             case 1ULL: {
                 if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
-                    auto const tf = src_ptr->getTimeFrame();
-                    auto const c0 = tf ? tf->getTimeAtIndex(t0) : ClockTicks{t0.getValue()};
-                    auto const c1 = tf ? tf->getTimeAtIndex(t1) : ClockTicks{t1.getValue()};
+                    TimeFrame const * const tf = src_ptr->getTimeFrame().get();
+                    ClockTicks const c0 = frameIndexToClockTicks(t0, tf);
+                    ClockTicks const c1 = frameIndexToClockTicks(t1, tf);
                     auto range_copy = DerivedT::createView(src_ptr, c0, c1)->materialize();
                     (void) range_copy->getTotalEntryCount();
                 }

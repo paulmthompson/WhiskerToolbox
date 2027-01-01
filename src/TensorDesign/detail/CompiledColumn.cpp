@@ -218,7 +218,7 @@ struct BoundSampleTarget {
         CompiledRowSource const & row_source,
         std::size_t const num_rows,
         CompileSlotResolver const & resolver) {
-    CouplingStencil const stencil = pipeline.computeCouplingStencil();
+    CouplingStencil stencil = pipeline.computeCouplingStencil();
     TensorBlockColumn block_plan{
             .external_vid = external_vid,
             .pipeline = std::move(pipeline),
@@ -227,6 +227,16 @@ struct BoundSampleTarget {
             block_plan, row_source, num_rows, cs.name, resolver.payloads, resolver.mode);
     if (!blk.has_value()) {
         return std::unexpected(std::move(blk.error()));
+    }
+    if (std::holds_alternative<Entity::Lineage::WindowStencil>(stencil) &&
+        (*blk)->rowType() == RowType::Ordinal) {
+        // WindowStencil bounds cross-row coupling in physical ClockTicks/TimeFrameIndex coordinates.
+        // Ordinal tensors lack a physical clock row axis, so cross-row window coupling (e.g.
+        // TensorImputeShortGaps bridging ordinal indices) can couple rows arbitrarily far apart
+        // in upstream physical ClockTicks.
+        stencil = Entity::Lineage::GlobalMomentCoupling{
+                .couples_all_times = true,
+                .estimated_dofs = 1U};
     }
     block_plan.width = (*blk)->numColumns();
     return CompiledColumnResult{

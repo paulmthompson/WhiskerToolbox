@@ -12,13 +12,21 @@
  */
 
 #include "oracle_v2/DataObjectMethodTable.hpp"
+#include "Commands/MutationGuard.hpp"
+#include "DataManager.hpp"
+#include "Points/Point_Data.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+#include "oracle_v2/IdentitySnapshot.hpp"
 #include "oracle_v2/MethodTableFuzzer.hpp"
 #include "stochastic/FuzzCampaignEnv.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <memory>
+#include <random>
 #include <set>
 #include <string>
+#include <vector>
 
 using Neuralyzer::Entity::IdentityContract;
 using Neuralyzer::Entity::OracleV2::DataObjectMethodTable;
@@ -138,5 +146,46 @@ TEST_CASE("ShadowOracle - 1000-seed randomized method-bucket fuzzer executes 50k
         INFO("Elapsed wall-clock time for 52,000 ASan-instrumented operations: "
              << report.elapsed_ms << " ms");
         CHECK(report.elapsed_ms < 1500.0);
+    }
+}
+
+TEST_CASE("ShadowOracle - RaggedMethodTable reverse lookup respects shorter rebound TimeFrame bounds",
+          "[entity][oracle_v2][method_table]") {
+    Neuralyzer::Entity::OracleV2::MethodFuzzSession session;
+    {
+        commands::CommandGuard const guard;
+        auto long_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50});
+        auto short_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20});
+        session.dm->removeTime(TimeKey("time"));
+        session.dm->setTime(TimeKey("time"), long_tf);
+        session.dm->setTime(TimeKey("short_clk"), short_tf);
+        session.primary_clock = long_tf;
+        session.secondary_clock = short_tf;
+
+        auto pts = std::make_shared<PointData>();
+        pts->setTimeFrame(long_tf);
+        pts->addAtTime(ClockTicks{10}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+        pts->addAtTime(ClockTicks{50}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        session.dm->setData("pts_a", pts, TimeKey("time"));
+
+        // Rebind pts_a to a 3-frame clock so frame 5 lies out of bounds while frame 1 stays in bounds
+        REQUIRE(session.dm->setTimeKey("pts_a", TimeKey("short_clk")));
+    }
+
+    Neuralyzer::Entity::OracleV2::captureIdentitySnapshotInto(
+            *session.dm, session.current_snapshot);
+
+    auto pts = session.dm->getData<PointData>("pts_a");
+    REQUIRE(pts != nullptr);
+
+    auto const entries = DataObjectMethodTable<PointData>::entries();
+    auto const lookup_it = std::ranges::find_if(entries, [](auto const & entry) {
+        return entry.method_name == "getDataByEntityId_and_findTimeByEntityId";
+    });
+    REQUIRE(lookup_it != entries.end());
+
+    std::mt19937_64 rng(0x51A0ULL);// NOLINT(cert-msc51-cpp)
+    for (int i = 0; i < 32; ++i) {
+        CHECK_NOTHROW(lookup_it->invoke(session, "pts_a", *pts, rng));
     }
 }

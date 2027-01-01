@@ -36,6 +36,7 @@
 #include "TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.hpp"
 #include "TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp"
 #include "TransformsV2/algorithms/Temporal/NormalizeTime.hpp"
+#include "TransformsV2/algorithms/TensorCAR/TensorCAR.hpp"
 #include "TransformsV2/algorithms/TensorWhitening/TensorWhitening.hpp"
 #include "TransformsV2/algorithms/TickToInterval/TickToInterval.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
@@ -1017,6 +1018,102 @@ TEST_CASE("ShadowOracle Metamorphic - TensorDesign multi-hop cell lineage, cross
         auto const bad_report = verifyTensorDesignMetamorphicLineage(dm, bad_cid, rng);
         CHECK_FALSE(bad_report.ok);
         CHECK_FALSE(bad_report.violations.empty());
+    }
+
+    SECTION("Multi-hop Ordinal TensorDesign over relative-time DigitalEventSeries handles TensorImputeShortGaps and pointwise TensorCAR") {
+        DataManager dm;
+        commands::CommandGuard const guard;
+        auto const clk = makeStrideClock(40U, 10);
+        dm.removeTime(TimeKey("time"));
+        dm.setTime(TimeKey("time"), clk);
+
+        // Relative-time DigitalEventSeries with EntityId{0} yields RowType::Ordinal on hop 1
+        auto const rel_ev = DigitalEventSeries::createFromRelativeClockTicks(
+                {ClockTicks{0}, ClockTicks{50}, ClockTicks{120}, ClockTicks{200}, ClockTicks{310}});
+        dm.setData("rel_ev", rel_ev, TimeKey("time"));
+
+        std::vector<float> sig_vals;
+        std::vector<TimeFrameIndex> sig_times;
+        for (int i = 0; i < 40; ++i) {
+            sig_times.emplace_back(i);
+            sig_vals.push_back((i == 12) ? std::numeric_limits<float>::quiet_NaN()
+                                         : static_cast<float>(i) * 1.5f + 2.0f);
+        }
+        auto const sig = std::make_shared<AnalogTimeSeries>(sig_vals, sig_times);
+        sig->setTimeFrame(clk);
+        dm.setData("ana_ext", sig, TimeKey("time"));
+
+        DesignSpec hop1_spec;
+        hop1_spec.tensor_key = "td_rel_hop1";
+        hop1_spec.output_time_key = "time";
+        hop1_spec.row_source.kind = RowSourceKind::DataContainer;
+        hop1_spec.row_source.data_key = "rel_ev";
+        ColumnSpec hop1_c0;
+        hop1_c0.name = "c0";
+        hop1_c0.source_key = "ana_ext";
+        ColumnSpec hop1_c1;
+        hop1_c1.name = "c1";
+        hop1_c1.source_key = "ana_ext";
+        hop1_spec.columns = {std::move(hop1_c0), std::move(hop1_c1)};
+        REQUIRE(populateDataManager(dm, hop1_spec));
+        REQUIRE(dm.getData<TensorData>("td_rel_hop1")->rowType() == RowType::Ordinal);
+
+        // Hop 2a: TensorImputeShortGaps on Ordinal tensor must promote stencil to GlobalMomentCoupling
+        TransformPipeline impute_pipe;
+        impute_pipe.addStep(
+                "TensorImputeShortGaps",
+                Neuralyzer::Transforms::V2::Examples::ImputeShortGapsParams{
+                        .method = Neuralyzer::Transforms::V2::Examples::TemporalImputationMethod::ZeroOrderHold,
+                        .max_bridge_ticks = 4,
+                        .impute_nan_values = true});
+        DesignSpec hop2_impute_spec;
+        hop2_impute_spec.tensor_key = "td_rel_hop2_impute";
+        hop2_impute_spec.output_time_key = "time";
+        hop2_impute_spec.row_source.kind = RowSourceKind::DataContainer;
+        hop2_impute_spec.row_source.data_key = "td_rel_hop1";
+        ColumnSpec impute_col;
+        impute_col.name = "imputed";
+        impute_col.pipeline = exportPipelineToDescriptor(impute_pipe).value();
+        hop2_impute_spec.columns = {std::move(impute_col)};
+        REQUIRE(populateDataManager(dm, hop2_impute_spec));
+
+        EntityRegistry const * const reg = dm.getEntityRegistry();
+        EntityId const impute_cid = dm.resolveDataKey("td_rel_hop2_impute");
+        auto const impute_op = reg->findProducerOp(reg->versionedId(impute_cid));
+        REQUIRE(impute_op.has_value());
+        if (impute_op.has_value()) {
+            REQUIRE_FALSE(impute_op->outputs.empty());
+            CHECK(std::holds_alternative<Neuralyzer::Entity::Lineage::GlobalMomentCoupling>(
+                    impute_op->outputs[0].stencil));
+        }
+
+        std::mt19937_64 rng(0x4A205ULL);// NOLINT(cert-msc51-cpp)
+        auto const impute_report = verifyTensorDesignMetamorphicLineage(dm, impute_cid, rng, 5U);
+        INFO(impute_report.formatReport());
+        CHECK(impute_report.ok);
+        CHECK(impute_report.global_coupling_outputs == 5U);
+
+        // Hop 2b: Pointwise TensorCAR on Ordinal tensor walks slot-0 back to rel_ev for row windows
+        TransformPipeline car_pipe;
+        car_pipe.addStep(
+                "TensorCAR",
+                Neuralyzer::Transforms::V2::Examples::TensorCARParams{});
+        DesignSpec hop2_car_spec;
+        hop2_car_spec.tensor_key = "td_rel_hop2_car";
+        hop2_car_spec.output_time_key = "time";
+        hop2_car_spec.row_source.kind = RowSourceKind::DataContainer;
+        hop2_car_spec.row_source.data_key = "td_rel_hop1";
+        ColumnSpec car_col;
+        car_col.name = "car";
+        car_col.pipeline = exportPipelineToDescriptor(car_pipe).value();
+        hop2_car_spec.columns = {std::move(car_col)};
+        REQUIRE(populateDataManager(dm, hop2_car_spec));
+
+        auto const car_report = verifyTensorDesignMetamorphicLineage(
+                dm, dm.resolveDataKey("td_rel_hop2_car"), rng, 5U);
+        INFO(car_report.formatReport());
+        CHECK(car_report.ok);
+        CHECK(car_report.law_m1_checks > 0U);
     }
 
     SECTION("Stochastic TensorDesignFuzzFixtures sweep satisfies Law M1 across all row domains") {

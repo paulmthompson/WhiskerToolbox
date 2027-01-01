@@ -1158,22 +1158,77 @@ using Lineage::OpNode;
         if (is_container_cohort || is_element_group || slot0_data_vids.size() != 1U) {
             return {};
         }
-        VersionedEntityId const s0_vid = slot0_data_vids.front();
-        auto const s0_pay = dm.getPayload(s0_vid);
-        if (!s0_pay.has_value() ||
-            std::holds_alternative<std::shared_ptr<TensorData>>(*s0_pay)) {
+        std::unordered_set<EntityId> visited;
+        VersionedEntityId curr_vid = slot0_data_vids.front();
+        while (curr_vid.id.isValid() && visited.insert(curr_vid.id).second) {
+            auto const s0_pay = dm.getPayload(curr_vid);
+            if (!s0_pay.has_value()) {
+                return {};
+            }
+            std::shared_ptr<TimeFrame> s0_clk;
+            if (auto const meta = reg.containerMeta(curr_vid.id);
+                meta.has_value() && meta->clock_entity_id.isValid()) {
+                s0_clk = dm.getClock(meta->clock_entity_id);
+            }
+            if (auto const * tptr = std::get_if<std::shared_ptr<TensorData>>(&*s0_pay)) {
+                if (!*tptr || (*tptr)->numRows() != n) {
+                    return {};
+                }
+                auto const & t_rows = (*tptr)->rows();
+                if (t_rows.type() == RowType::TimeFrameIndex) {
+                    auto const & ts = t_rows.timeStorage();
+                    TimeFrame const * const tf =
+                            t_rows.timeFrame() ? t_rows.timeFrame().get() : s0_clk.get();
+                    std::vector<ClockTicksWindow> wins;
+                    wins.reserve(n);
+                    for (std::size_t r = 0U; r < n; ++r) {
+                        ClockTicks const tick =
+                                frameIndexToClockTicks(ts.getTimeFrameIndexAt(r), tf);
+                        wins.push_back(ClockTicksWindow{.start = tick, .end = tick});
+                    }
+                    return wins;
+                }
+                if (t_rows.type() == RowType::Interval) {
+                    auto const ivs = t_rows.intervals();
+                    TimeFrame const * const tf =
+                            t_rows.timeFrame() ? t_rows.timeFrame().get() : s0_clk.get();
+                    std::vector<ClockTicksWindow> wins;
+                    wins.reserve(n);
+                    for (std::size_t r = 0U; r < n; ++r) {
+                        ClockTicks const s = frameIndexToClockTicks(ivs[r].start, tf);
+                        ClockTicks const e = frameIndexToClockTicks(ivs[r].end, tf);
+                        wins.push_back(ClockTicksWindow{
+                                .start = std::min(s, e),
+                                .end = std::max(s, e)});
+                    }
+                    return wins;
+                }
+                auto const prod = reg.findProducerOp(curr_vid);
+                if (!prod.has_value()) {
+                    return {};
+                }
+                std::optional<VersionedEntityId> next_vid;
+                std::size_t slot0_count = 0U;
+                for (OpInputEdge const & ie: prod->inputs) {
+                    if (ie.kind == OpInputKind::DataContainer && ie.input_slot_idx == 0U &&
+                        ie.source.id.isValid()) {
+                        next_vid = ie.source;
+                        ++slot0_count;
+                    }
+                }
+                if (slot0_count != 1U || !next_vid.has_value()) {
+                    return {};
+                }
+                curr_vid = *next_vid;
+                continue;
+            }
+            auto s0_wins = extractElementClockTicksWindows(*s0_pay, s0_clk.get());
+            if (s0_wins.size() == n) {
+                return s0_wins;
+            }
             return {};
         }
-        std::shared_ptr<TimeFrame> s0_clk;
-        if (auto const meta = reg.containerMeta(s0_vid.id);
-            meta.has_value() && meta->clock_entity_id.isValid()) {
-            s0_clk = dm.getClock(meta->clock_entity_id);
-        }
-        auto s0_wins = extractElementClockTicksWindows(*s0_pay, s0_clk.get());
-        if (s0_wins.size() != n) {
-            return {};
-        }
-        return s0_wins;
+        return {};
     };
 
     switch (rows.type()) {

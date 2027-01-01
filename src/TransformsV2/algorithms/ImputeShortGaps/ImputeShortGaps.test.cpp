@@ -386,4 +386,38 @@ TEST_CASE("TensorImputeShortGaps handles mixed dense/NaN TensorData columns and 
         CHECK(parsed.value().max_bridge_ticks.value() == 30);
         CHECK_FALSE(parsed.value().impute_nan_values);
     }
+
+    SECTION("Pipeline provenance promotes WindowStencil to GlobalMomentCoupling on RowType::Ordinal") {
+        TransformPipeline pipe;
+        pipe.addStep(
+                "TensorImputeShortGaps",
+                ImputeShortGapsParams{
+                        .method = TemporalImputationMethod::ZeroOrderHold,
+                        .max_bridge_ticks = 4,
+                        .impute_nan_values = true});
+
+        // 1. TimeFrameIndex input keeps bounded physical ClockTicks WindowStencil
+        std::vector<float> const flat = {1.0f, nan_val, 3.0f, 4.0f};
+        auto const ts = TimeIndexStorageFactory::createDenseFromZero(4U);
+        auto const timed_tensor = std::make_shared<TensorData>(
+                TensorData::createTimeSeries2D(flat, 4U, 1U, ts, tf, {"c0"}));
+        timed_tensor->setTimeFrame(tf);
+
+        PipelineExecutionProvenance timed_prov;
+        auto const timed_out =
+                executePipelineWithProvenance(DataTypeVariant{timed_tensor}, pipe, timed_prov, ctx);
+        REQUIRE(timed_out.has_value());
+        CHECK(std::holds_alternative<Neuralyzer::Entity::Lineage::WindowStencil>(timed_prov.stencil));
+
+        // 2. Ordinal input promotes WindowStencil to GlobalMomentCoupling because ordinal
+        //    row-index spacing has no upper bound in upstream physical ClockTicks
+        auto const ord_tensor = std::make_shared<TensorData>(
+                TensorData::createOrdinal2D(flat, 4U, 1U, {"c0"}));
+        PipelineExecutionProvenance ord_prov;
+        auto const ord_out =
+                executePipelineWithProvenance(DataTypeVariant{ord_tensor}, pipe, ord_prov, ctx);
+        REQUIRE(ord_out.has_value());
+        CHECK(std::holds_alternative<Neuralyzer::Entity::Lineage::GlobalMomentCoupling>(
+                ord_prov.stencil));
+    }
 }
